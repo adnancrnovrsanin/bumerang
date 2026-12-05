@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<title>Rezervacija</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/858e56cbdc1b7889b601f3bfbdb0ab8c.css">
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<div class="phone"><div class="top"><a class="iconbtn" href="m-detalji.dc.html" aria-label="Nazad" title="Nazad"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Rezervacija</h1></div>
+<div class="body" style="gap: 14px">
+  <div class="card" style="flex-direction: row; align-items: center; gap: 12px; padding: 10px"><div class="img" style="width: 52px; height: 52px; border-radius: 8px"></div><div class="col" style="gap: 0"><span class="strong">Kamera Sony ZV-E10</span><span class="small muted">300 din po satu</span></div></div><div class="days">
+  <span class="day"><span>Sre</span><b>2</b></span><span class="day on"><span>Čet</span><b>3</b></span><span class="day"><span>Pet</span><b>4</b></span>
+  <span class="day off"><span>Sub</span><b>5</b></span><span class="day off"><span>Ned</span><b>6</b></span><span class="day"><span>Pon</span><b>7</b></span>
+</div><div class="slots"><span class="slot busy">08–09</span><span class="slot">09–10</span><span class="slot sel">10–11</span><span class="slot sel">11–12</span><span class="slot sel">12–13</span><span class="slot">13–14</span><span class="slot busy">14–15</span><span class="slot busy">15–16</span><span class="slot">16–17</span><span class="slot busy">17–18</span><span class="slot">18–19</span><span class="slot">19–20</span></div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <div class="field"><label for="od">Početak</label><select id="od" class="input"><option>10:00</option></select></div>
+    <div class="field"><label for="do">Kraj</label><select id="do" class="input"><option>13:00</option></select></div>
+  </div>
+  <div class="card"><dl class="kv"><dt>Termin</dt><dd>Čet, 3. 12. · 10:00–13:00</dd><dt>Trajanje</dt><dd>3 sata</dd><dt>Procena</dt><dd>900 din</dd></dl></div>
+  <p class="help">Plaća se stvarno vreme korišćenja, posle vraćanja. Cena po satu je zaključana sada.</p>
+</div>
+<div class="foot"><a class="btn" href="m-rezervacija-ok.dc.html">Potvrdi rezervaciju</a><a class="small muted" href="m-greska-rezervacija.dc.html" style="text-align: center">Primer: termin je u međuvremenu zauzet</a></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

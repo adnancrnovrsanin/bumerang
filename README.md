@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bumerang
 
-## Getting Started
+Iznajmljivanje tehničke opreme fakulteta: veb aplikacija za administratora i
+mobilna aplikacija za korisnike, nad jednim Convex backendom.
 
-First, run the development server:
+## Struktura
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+apps/admin/        Next.js veb aplikacija (uloga Administrator)
+apps/mobile/       Expo mobilna aplikacija (uloga Korisnik), planirana
+packages/backend/  Convex backend: šema, funkcije, auth. Jedini koji se deploy-uje.
+docs/              Analiza zahteva i wireframe-ovi
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Obe aplikacije su klijenti istog backenda i importuju njegov API iz
+`@bumerang/backend/convex/_generated/api`. `npx convex dev` i
+`npx convex deploy` se pokreću **samo** iz `packages/backend`: svaki push
+zamenjuje sve funkcije i šemu na deploymentu.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pokretanje
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+bun install            # traži HEROUI_AUTH_TOKEN u .env.local u korenu
+bun run dev:backend    # convex dev, u jednom terminalu
+bun run dev:admin      # next dev na http://localhost:3000, u drugom
+```
 
-## Learn More
+Env fajlovi (šabloni su u `.env.example` pored svakog):
 
-To learn more about Next.js, take a look at the following resources:
+- `.env.local` u korenu: `HEROUI_AUTH_TOKEN`
+- `packages/backend/.env.local`: piše ga `convex dev`
+- `apps/admin/.env.local`: `NEXT_PUBLIC_CONVEX_URL` i `NEXT_PUBLIC_CONVEX_SITE_URL`
+  iz `packages/backend/.env.local`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Test administrator
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Administrator se ne registruje. Nalog se pravi iz `packages/backend`:
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+cd packages/backend
+npx convex run seed:createAdmin '{"username":"admin","password":"..."}'
+```

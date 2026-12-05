@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+@import "@heroui-pro/react/css";
+
+/* Dark mode follows HeroUI's theme switch (.dark or data-theme="dark"), not
+   the OS setting, so `dark:` utilities match the HeroUI components. */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+/* Colors come from the HeroUI theme tokens (--background, --foreground, ...);
+   don't redefine them here. */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}

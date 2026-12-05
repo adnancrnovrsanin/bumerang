@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<title>Admin: zatvaranje iznajmljivanja</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/858e56cbdc1b7889b601f3bfbdb0ab8c.css">
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<div class="app"><aside class="side"><div class="brand"><img src="./assets/ca52ef74890ac504fd2bdb08e8ef47d8.png" alt="Bumerang" style="height: 28px; width: auto"></div><span class="navlabel">Oprema</span><a class="nav" href="w-oprema.dc.html"><span class="row" style="gap: 10px"><span style="display: flex; color: var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"></path><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"></path></svg></span>Oprema</span></a><a class="nav" href="w-kontrola.dc.html"><span class="row" style="gap: 10px"><span style="display: flex; color: var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"></rect><path d="M9 4V2.8h6V4M9 13l2 2 4-4"></path></svg></span>Kontrola opreme</span><span class="cnt warn">2</span></a><a class="nav" href="w-prijave.dc.html"><span class="row" style="gap: 10px"><span style="display: flex; color: var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L2.5 20h19z"></path><path d="M12 10v4M12 17.2v.1"></path></svg></span>Prijave problema</span><span class="cnt">3</span></a><span class="navlabel">Iznajmljivanja</span><a class="nav on" href="w-iznajmljivanja.dc.html" aria-current="page"><span class="row" style="gap: 10px"><span style="display: flex; color: var(--accent-text)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"></path></svg></span>Iznajmljivanja</span><span class="cnt warn">1</span></a><a class="nav" href="w-kalendar.dc.html"><span class="row" style="gap: 10px"><span style="display: flex; color: var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></span>Kalendar rezervacija</span></a><div class="me"><span class="avatar">JS</span><a class="col" href="w-profil.dc.html" style="gap: 0; flex: 1; color: inherit"><b style="font-size: 13px">Jelena Stanković</b><span class="small muted">Administrator</span></a><a class="small link" href="w-prijava.dc.html">Odjava</a></div></aside><main class="main"><div class="wrap"><h1 style="font-size: 26px; font-weight: 700">Stativ Manfrotto 190 · Ana Nikolić</h1><div class="ghostpanel" style="height: 110px"></div><div class="ghostpanel" style="height: 240px"></div></div></main><div class="modalwrap"><div class="modal" role="dialog" aria-label="Zatvaranje iznajmljivanja">
+<div class="col" style="gap: 4px"><h2 style="font-size: 20px; font-weight: 700">Zatvori iznajmljivanje</h2><span class="muted">Stativ Manfrotto 190 · Ana Nikolić · kasni 40 min</span></div>
+<p class="small">Za opremu koja nije vraćena. Obračun ide do sada, stanje postaje Zatvoreno, a plaćanje Neplaćeno.</p>
+<div class="field"><label for="n">Napomena (vidi je i korisnik)</label><textarea id="n" class="input" style="height: 76px">Korisnica javila telefonom da je stativ izgubljen na terenu.</textarea></div>
+<div class="field"><label>Status opreme posle zatvaranja</label><div class="col"><div class="radio"><span class="rb"></span><div class="col" style="gap: 2px"><b>Dostupna</b><span class="small muted">Oprema je ipak stigla na fakultet</span></div></div><div class="radio"><span class="rb"></span><div class="col" style="gap: 2px"><b>Na održavanju</b></div></div><div class="radio on"><span class="rb"></span><div class="col" style="gap: 2px"><b>Isključena</b><span class="small muted">Oprema nije na fakultetu</span></div></div></div></div>
+<p class="note"><b>Biće otkazana 1 rezervacija</b> (Ivana Ilić, danas 17–19). Konačan iznos: 275 din.</p><div class="row" style="justify-content: flex-end"><a class="btn sm outline" href="w-iznajmljivanje-detalj.dc.html">Odustani</a><a class="btn sm" href="w-iznajmljivanja.dc.html">Zatvori iznajmljivanje</a></div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

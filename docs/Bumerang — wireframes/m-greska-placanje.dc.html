@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<title>Greška: plaćanje</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/858e56cbdc1b7889b601f3bfbdb0ab8c.css">
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<div class="phone"><div class="top"><a class="iconbtn" href="m-placanje.dc.html" aria-label="Nazad" title="Nazad"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></a><h1>Plaćanje</h1></div>
+<div class="body" style="gap: 12px">
+  <p class="err" role="alert"><b>Plaćanje nije uspelo.</b> Stripe je odbio karticu. Iznajmljivanje je i dalje Neplaćeno.</p>
+  <a class="btn" href="m-stripe.dc.html">Pokušaj ponovo</a>
+  <a class="btn sec" href="m-predracun.dc.html">Plati po predračunu</a><div class="card flat" style="gap: 10px"><span class="small strong">Ostale poruke pri plaćanju</span><div class="col" style="gap: 0"><span class="small strong">Odustao na Stripe-u</span><span class="small muted">„Plaćanje nije završeno. Možeš pokušati ponovo.“</span></div><div class="col" style="gap: 0"><span class="small strong">Prava kartica u test režimu</span><span class="small muted">„Kartica je odbijena. Koristi Stripe test karticu.“</span></div><div class="col" style="gap: 0"><span class="small strong">Već plaćeno</span><span class="small muted">„Ovo iznajmljivanje je plaćeno 3. 12. po predračunu.“</span></div><div class="col" style="gap: 0"><span class="small strong">Bez veze</span><span class="small muted">„Plaćanje trenutno nije moguće.“</span></div></div>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

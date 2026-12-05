@@ -1,0 +1,4 @@
+[install]
+# One hoisted node_modules at the root, as before the move to workspaces.
+# Keeps a single copy of convex, react and next for every app.
+linker = "hoisted"
