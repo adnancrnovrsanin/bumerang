@@ -18,6 +18,8 @@
     "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "isolatedModules": true,
+    /* The Convex Auth test helpers ship as .ts source. */
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["./**/*"],

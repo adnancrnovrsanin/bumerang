@@ -9,7 +9,9 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_validation from "../lib/validation.js";
 import type * as seed from "../seed.js";
 import type * as users from "../users.js";
 
@@ -21,7 +23,9 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
+  "lib/validation": typeof lib_validation;
   seed: typeof seed;
   users: typeof users;
 }>;

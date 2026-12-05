@@ -1,7 +1,7 @@
-import { DEFAULT_MIN_PASSWORD_LENGTH } from "@convex-dev/auth/methods/username-password";
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
+import { createPasswordAccount, setAccountPassword } from "./lib/accounts";
 
 /**
  * Create an administrator account, or reset the password of an existing one.
@@ -12,10 +12,7 @@ import { internalMutation } from "./_generated/server";
  *
  *   npx convex run seed:createAdmin '{"username":"admin","password":"..."}'
  *
- * Convex Auth has no documented API for creating a password account without a
- * sign-up. This writes the same records `signUpWithUsernamePassword` writes:
- * the app's users row, the username, and the password hash. The core records
- * the user id on the first sign-in.
+ * The account is made like a self-registered one (`lib/accounts.ts`).
  */
 export const createAdmin = internalMutation({
   args: {
@@ -33,43 +30,28 @@ export const createAdmin = internalMutation({
       { username },
     );
 
-    let userId;
-    let created;
-    if (existing !== null) {
-      const id = ctx.db.normalizeId("users", existing);
-      const user = id === null ? null : await ctx.db.get("users", id);
-      if (user === null) {
-        throw new Error(`Username ${username} belongs to an unknown user.`);
-      }
-      if (user.role !== "admin") {
-        throw new Error(`User ${username} exists and is not an administrator.`);
-      }
-      await ctx.db.patch("users", user._id, profile);
-      userId = user._id;
-      created = false;
-    } else {
-      userId = await ctx.db.insert("users", { role: "admin", ...profile });
-      const usernameResult = await ctx.runMutation(
-        components.authUsername.public.setUsername,
-        { userId, username },
-      );
-      if (!usernameResult.success) {
-        throw new Error(
-          `Invalid username: ${usernameResult.userError.error}`,
-        );
-      }
-      created = true;
+    if (existing === null) {
+      // Throws when the components refuse the username or the password,
+      // which rolls back the whole account.
+      const userId = await createPasswordAccount(ctx, {
+        role: "admin",
+        username,
+        password,
+        profile,
+      });
+      return { userId, created: true };
     }
 
-    const passwordResult = await ctx.runMutation(
-      components.authPassword.public._internal_dangerous_setPassword,
-      { userId, password, minimumLength: DEFAULT_MIN_PASSWORD_LENGTH },
-    );
-    if (!passwordResult.success) {
-      // Throwing rolls back the users row and the username.
-      throw new Error(`Invalid password: ${passwordResult.userError.error}`);
+    const id = ctx.db.normalizeId("users", existing);
+    const user = id === null ? null : await ctx.db.get("users", id);
+    if (user === null) {
+      throw new Error(`Username ${username} belongs to an unknown user.`);
     }
-
-    return { userId, created };
+    if (user.role !== "admin") {
+      throw new Error(`User ${username} exists and is not an administrator.`);
+    }
+    await ctx.db.patch("users", user._id, profile);
+    await setAccountPassword(ctx, user._id, password);
+    return { userId: user._id, created: false };
   },
 });
