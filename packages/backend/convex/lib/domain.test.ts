@@ -1,0 +1,234 @@
+import { describe, expect, test } from "vitest";
+import {
+  addCalendarDays,
+  belgradeDateOf,
+  belgradeDayStart,
+  belgradeOffsetHours,
+  belgradeParts,
+  calendarDaysBetween,
+  computeInspectionDueAt,
+  formatBelgradeDate,
+  formatBelgradeDateTime,
+  formatBelgradeTime,
+  isTodayOrNextWorkingDay,
+  isWithinHorizon,
+  isWorkingDay,
+  isWorkingHours,
+  nextReturnPossibleAt,
+  pickupWindowStart,
+  slotToMs,
+} from "./time";
+import {
+  calculateAmount,
+  calculateRentalAmount,
+  formatDinars,
+  formatDinarsNumber,
+  formatDuration,
+  startedMinutes,
+} from "./pricing";
+import { intervalsOverlap, occupiedInterval, overlapsRental } from "./occupancy";
+import {
+  computeMod97ControlDigits,
+  formatReferenceNumber,
+  isValidModel97Reference,
+  normalizeReferenceQuery,
+} from "./reference";
+
+describe("time (Europe/Belgrade)", () => {
+  test("switches EU DST on the last Sunday of March and October at 01:00 UTC", () => {
+    // 2026-03-29 00:59:59 UTC -> CET (+1), 01:00:00 UTC -> CEST (+2)
+    expect(belgradeOffsetHours(Date.UTC(2026, 2, 29, 0, 59, 59))).toBe(1);
+    expect(belgradeOffsetHours(Date.UTC(2026, 2, 29, 1, 0, 0))).toBe(2);
+    // 2026-10-25 00:59:59 UTC -> CEST (+2), 01:00:00 UTC -> CET (+1)
+    expect(belgradeOffsetHours(Date.UTC(2026, 9, 25, 0, 59, 59))).toBe(2);
+    expect(belgradeOffsetHours(Date.UTC(2026, 9, 25, 1, 0, 0))).toBe(1);
+
+    const afterSpring = belgradeParts(Date.UTC(2026, 2, 29, 1, 0, 0));
+    expect(afterSpring).toMatchObject({
+      year: 2026,
+      month: 3,
+      day: 29,
+      hour: 3,
+      minute: 0,
+      offsetHours: 2,
+    });
+    const afterFall = belgradeParts(Date.UTC(2026, 9, 25, 1, 0, 0));
+    expect(afterFall).toMatchObject({
+      year: 2026,
+      month: 10,
+      day: 25,
+      hour: 2,
+      minute: 0,
+      offsetHours: 1,
+    });
+    expect(belgradeDateOf(Date.UTC(2026, 2, 29, 1, 0, 0))).toEqual({
+      year: 2026,
+      month: 3,
+      day: 29,
+    });
+  });
+
+  test("preserves calendar day counts across 23h and 25h DST days", () => {
+    const mar28 = belgradeDayStart(slotToMs({ year: 2026, month: 3, day: 28 }, 12));
+    const mar31 = addCalendarDays(mar28, 3);
+    expect(mar31 - mar28).toBe(71 * 3_600_000);
+    expect(calendarDaysBetween(mar28, mar31)).toBe(3);
+
+    const oct24 = belgradeDayStart(slotToMs({ year: 2026, month: 10, day: 24 }, 12));
+    const oct27 = addCalendarDays(oct24, 3);
+    expect(oct27 - oct24).toBe(73 * 3_600_000);
+    expect(calendarDaysBetween(oct24, oct27)).toBe(3);
+
+    const due = computeInspectionDueAt(
+      slotToMs({ year: 2026, month: 3, day: 28 }, 15, 30),
+      7,
+    );
+    expect(belgradeParts(due)).toMatchObject({
+      year: 2026,
+      month: 4,
+      day: 4,
+      hour: 0,
+      minute: 0,
+    });
+  });
+
+  test("enforces half-open working hours [08:00, 20:00) Monday to Friday", () => {
+    const fri = { year: 2026, month: 12, day: 4 };
+    const sat = { year: 2026, month: 12, day: 5 };
+    expect(isWorkingDay(fri)).toBe(true);
+    expect(isWorkingDay(sat)).toBe(false);
+    expect(isWorkingHours(slotToMs(fri, 7, 59))).toBe(false);
+    expect(isWorkingHours(slotToMs(fri, 8, 0))).toBe(true);
+    expect(isWorkingHours(slotToMs(fri, 19, 59))).toBe(true);
+    expect(isWorkingHours(slotToMs(fri, 20, 0))).toBe(false);
+    expect(isWorkingHours(slotToMs(sat, 12, 0))).toBe(false);
+  });
+
+  test("clamps pickupWindowStart at 08:00 and respects 30-day calendar horizon", () => {
+    const mon = { year: 2026, month: 12, day: 7 };
+    expect(pickupWindowStart(slotToMs(mon, 8))).toBe(slotToMs(mon, 8));
+    expect(pickupWindowStart(slotToMs(mon, 10))).toBe(slotToMs(mon, 9));
+
+    const today = slotToMs({ year: 2026, month: 12, day: 1 }, 19, 45);
+    expect(isWithinHorizon({ year: 2026, month: 11, day: 30 }, today)).toBe(false);
+    expect(isWithinHorizon({ year: 2026, month: 12, day: 1 }, today)).toBe(true);
+    expect(isWithinHorizon({ year: 2026, month: 12, day: 31 }, today)).toBe(true);
+    expect(isWithinHorizon({ year: 2027, month: 1, day: 1 }, today)).toBe(false);
+  });
+
+  test("treats Monday as next working day on Friday and finds nextReturnPossibleAt", () => {
+    const friMorning = slotToMs({ year: 2026, month: 12, day: 4 }, 9);
+    const friAfterClose = slotToMs({ year: 2026, month: 12, day: 4 }, 20);
+    const monMorning = slotToMs({ year: 2026, month: 12, day: 7 }, 8);
+    const tueMorning = slotToMs({ year: 2026, month: 12, day: 8 }, 8);
+
+    expect(isTodayOrNextWorkingDay(monMorning, friMorning)).toBe(true);
+    expect(isTodayOrNextWorkingDay(tueMorning, friMorning)).toBe(false);
+    expect(nextReturnPossibleAt(friMorning)).toBe(friMorning);
+    expect(nextReturnPossibleAt(friAfterClose)).toBe(monMorning);
+    expect(nextReturnPossibleAt(slotToMs({ year: 2026, month: 12, day: 7 }, 6, 30))).toBe(
+      monMorning,
+    );
+  });
+
+  test("formats Belgrade date, datetime, and time", () => {
+    const ms = slotToMs({ year: 2026, month: 12, day: 6 }, 9, 5);
+    expect(formatBelgradeDate(ms)).toBe("6. 12. 2026.");
+    expect(formatBelgradeTime(ms)).toBe("09:05");
+    expect(formatBelgradeDateTime(ms)).toBe("6. 12. 2026. 09:05");
+  });
+});
+
+describe("pricing", () => {
+  test("counts started minutes and rounds half-up with integer math", () => {
+    expect(startedMinutes(1000, 1000)).toBe(0);
+    expect(startedMinutes(1000, 500)).toBe(0);
+    expect(startedMinutes(0, 1)).toBe(1);
+    expect(startedMinutes(0, 60_000)).toBe(1);
+    expect(startedMinutes(0, 60_001)).toBe(2);
+
+    expect(calculateAmount(300, 190)).toBe(950);
+    expect(calculateAmount(30, 1)).toBe(1); // 0.5 -> 1 (half-up)
+    expect(calculateAmount(10, 1)).toBe(0); // 0.166 -> 0 din allowed
+    expect(calculateAmount(100, 110)).toBe(183);
+    expect(calculateRentalAmount(300, 0, 190 * 60_000)).toEqual({
+      minutes: 190,
+      amount: 950,
+    });
+  });
+
+  test("formats duration and dinars", () => {
+    expect(formatDuration(0)).toBe("0 min");
+    expect(formatDuration(45)).toBe("45 min");
+    expect(formatDuration(120)).toBe("2 h");
+    expect(formatDuration(190)).toBe("3 h 10 min");
+    expect(formatDinars(0)).toBe("0 din");
+    expect(formatDinars(950)).toBe("950 din");
+    expect(formatDinars(1020)).toBe("1.020 din");
+    expect(formatDinarsNumber(18700)).toBe("18.700");
+  });
+});
+
+describe("occupancy", () => {
+  test("computes occupied interval for all 6 states and half-open boundaries", () => {
+    expect(occupiedInterval({ state: "reserved", reservedStart: 10, reservedEnd: 20 })).toEqual({
+      start: 10,
+      end: 20,
+    });
+    expect(occupiedInterval({ state: "active", reservedStart: 10, reservedEnd: 20 })).toEqual({
+      start: 10,
+      end: 20,
+    });
+    expect(
+      occupiedInterval({ state: "completed", reservedStart: 10, reservedEnd: 20, actualEnd: 15 }),
+    ).toEqual({ start: 10, end: 15 });
+    expect(
+      occupiedInterval({ state: "closed", reservedStart: 10, reservedEnd: 20, actualEnd: 25 }),
+    ).toEqual({ start: 10, end: 20 });
+    expect(
+      occupiedInterval({ state: "completed", reservedStart: 10, reservedEnd: 20, actualEnd: 9 }),
+    ).toBeNull();
+    expect(
+      occupiedInterval({ state: "cancelled", reservedStart: 10, reservedEnd: 20 }),
+    ).toBeNull();
+    expect(occupiedInterval({ state: "expired", reservedStart: 10, reservedEnd: 20 })).toBeNull();
+
+    expect(intervalsOverlap({ start: 10, end: 20 }, { start: 20, end: 30 })).toBe(false);
+    expect(intervalsOverlap({ start: 10, end: 20 }, { start: 19, end: 30 })).toBe(true);
+    expect(
+      overlapsRental({ state: "completed", reservedStart: 10, reservedEnd: 20, actualEnd: 15 }, 15, 18),
+    ).toBe(false);
+  });
+});
+
+describe("reference (ISO 7064 MOD 97-10)", () => {
+  test("computes control digits, formats reference, and normalizes search queries", () => {
+    expect(computeMod97ControlDigits("20261043")).toBe("79");
+    expect(formatReferenceNumber(2026, 1043)).toBe("97 79-2026-1043");
+    expect(formatReferenceNumber(2026, 1)).toMatch(/^97 \d{2}-2026-0001$/);
+    expect(isValidModel97Reference("97 79-2026-1043")).toBe(true);
+    expect(isValidModel97Reference("97 26-2026-1043")).toBe(false);
+
+    expect(normalizeReferenceQuery("97 79-2026-1043")).toBe("7920261043");
+    expect(normalizeReferenceQuery("79-2026-1043")).toBe("7920261043");
+    expect(normalizeReferenceQuery(" 977920261043 ")).toBe("7920261043");
+    // Preserve CC=97 when no leading model prefix is present (10 digits total)
+    expect(normalizeReferenceQuery("97-2026-0001")).toBe("9720260001");
+  });
+
+  test("throws RangeError on invalid inputs to computeMod97ControlDigits and formatReferenceNumber", () => {
+    expect(() => computeMod97ControlDigits("")).toThrow(RangeError);
+    expect(() => computeMod97ControlDigits("2026-1043")).toThrow(RangeError);
+    expect(() => computeMod97ControlDigits("abc")).toThrow(RangeError);
+
+    expect(() => formatReferenceNumber(999, 1)).toThrow(RangeError);
+    expect(() => formatReferenceNumber(10000, 1)).toThrow(RangeError);
+    expect(() => formatReferenceNumber(2026.5, 1)).toThrow(RangeError);
+    expect(() => formatReferenceNumber(2026, 0)).toThrow(RangeError);
+    expect(() => formatReferenceNumber(2026, -1)).toThrow(RangeError);
+    expect(() => formatReferenceNumber(2026, 1.5)).toThrow(RangeError);
+
+    expect(isValidModel97Reference("")).toBe(false);
+    expect(isValidModel97Reference("97 79-2026-abc")).toBe(false);
+  });
+});
