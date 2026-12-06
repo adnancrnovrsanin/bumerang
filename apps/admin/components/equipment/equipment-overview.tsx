@@ -546,6 +546,16 @@ export function EquipmentOverview() {
 
   const debounceTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const latestFiltersRef = useRef(filters);
+  const latestSearchInputRef = useRef(searchInput);
+
+  useEffect(() => {
+    latestFiltersRef.current = filters;
+  }, [filters]);
+
+  useEffect(() => {
+    latestSearchInputRef.current = searchInput;
+  }, [searchInput]);
 
   const buildTargetUrl = useCallback(
     (nextFilters: EquipmentListFilters) =>
@@ -555,6 +565,7 @@ export function EquipmentOverview() {
 
   const applyFilters = useCallback(
     (nextFilters: EquipmentListFilters, historyMode: "push" | "replace") => {
+      latestFiltersRef.current = nextFilters;
       const target = buildTargetUrl(nextFilters);
       if (historyMode === "replace") {
         router.replace(target, { scroll: false });
@@ -565,8 +576,25 @@ export function EquipmentOverview() {
     [buildTargetUrl, router],
   );
 
+  const updateFacetFilter = useCallback(
+    (patch: Partial<Pick<EquipmentListFilters, "tip" | "status">>) => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      const nextFilters: EquipmentListFilters = {
+        ...latestFiltersRef.current,
+        ...patch,
+        q: latestSearchInputRef.current.trim(),
+      };
+      applyFilters(nextFilters, "push");
+    },
+    [applyFilters],
+  );
+
   const handleSearchChange = useCallback(
     (nextValue: string) => {
+      latestSearchInputRef.current = nextValue;
       setSearchInput(nextValue);
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
@@ -575,18 +603,21 @@ export function EquipmentOverview() {
 
       const trimmed = nextValue.trim();
       if (trimmed.length === 0) {
-        if (filters.q.length > 0) {
-          applyFilters({ ...filters, q: "" }, "replace");
+        if (latestFiltersRef.current.q.length > 0) {
+          applyFilters({ ...latestFiltersRef.current, q: "" }, "replace");
         }
         return;
       }
 
       debounceTimerRef.current = window.setTimeout(() => {
         debounceTimerRef.current = null;
-        applyFilters({ ...filters, q: nextValue }, "replace");
+        applyFilters(
+          { ...latestFiltersRef.current, q: latestSearchInputRef.current },
+          "replace",
+        );
       }, SEARCH_DEBOUNCE_MS);
     },
-    [applyFilters, filters],
+    [applyFilters],
   );
 
   const clearAllFilters = useCallback(() => {
@@ -594,6 +625,7 @@ export function EquipmentOverview() {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
+    latestSearchInputRef.current = "";
     setSearchInput("");
     applyFilters({ q: "" }, "push");
   }, [applyFilters]);
@@ -704,9 +736,9 @@ export function EquipmentOverview() {
                 typeof key === "string" && isEquipmentTypeFilter(key)
                   ? key
                   : undefined;
-              applyFilters({ ...filters, tip: nextTip }, "push");
+              updateFacetFilter({ tip: nextTip });
             }}
-            onClear={() => applyFilters({ ...filters, tip: undefined }, "push")}
+            onClear={() => updateFacetFilter({ tip: undefined })}
           >
             <Select.Trigger>
               <Select.Value />
@@ -739,9 +771,9 @@ export function EquipmentOverview() {
                 typeof key === "string" && isEquipmentStatusFilter(key)
                   ? key
                   : undefined;
-              applyFilters({ ...filters, status: nextStatus }, "push");
+              updateFacetFilter({ status: nextStatus });
             }}
-            onClear={() => applyFilters({ ...filters, status: undefined }, "push")}
+            onClear={() => updateFacetFilter({ status: undefined })}
           >
             <Select.Trigger>
               <Select.Value />
@@ -792,7 +824,7 @@ export function EquipmentOverview() {
                   className="size-4 min-w-4 rounded-full p-0"
                   size="sm"
                   variant="ghost"
-                  onPress={() => applyFilters({ ...filters, tip: undefined }, "push")}
+                  onPress={() => updateFacetFilter({ tip: undefined })}
                 >
                   <Xmark className="size-3" aria-hidden="true" />
                 </Button>
@@ -810,7 +842,7 @@ export function EquipmentOverview() {
                   className="size-4 min-w-4 rounded-full p-0"
                   size="sm"
                   variant="ghost"
-                  onPress={() => applyFilters({ ...filters, status: undefined }, "push")}
+                  onPress={() => updateFacetFilter({ status: undefined })}
                 >
                   <Xmark className="size-3" aria-hidden="true" />
                 </Button>
