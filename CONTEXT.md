@@ -1,0 +1,87 @@
+# Bumerang
+
+Sistem za iznajmljivanje tehničke opreme fakulteta od rezervacije i preuzimanja do vraćanja, obračuna, plaćanja i održavanja opreme.
+
+## Jezik domena
+
+### Uloge
+
+**Korisnik**:
+Student ili zaposleni fakulteta koji u mobilnoj aplikaciji pregleda katalog, rezerviše, preuzima, vraća i plaća opremu.
+_Izbegavati_: Klijent, student, nalog
+
+**Administrator**:
+Ovlašćeno lice fakulteta čiji nalog postoji unapred i koje u veb aplikaciji vodi opremu, kontrole, iznajmljivanja, uplate i prijave problema.
+_Izbegavati_: Operater, osoblje, moderator
+
+### Oprema i kontrole
+
+**Oprema (primerak)**:
+Jedan konkretan fizički uređaj sa sopstvenom QR nalepnicom i istorijom koji se nikada ne briše iz sistema.
+_Izbegavati_: Artikal, proizvod, model
+
+**Tip opreme**:
+Kategorija kojoj primerak pripada: kamera, mikrofon, laptop, projektor, stativ ili ostalo.
+_Izbegavati_: Kategorija, vrsta
+
+**Status opreme**:
+Administratorsko stanje raspoloživosti primerka: Dostupna, Na održavanju ili Isključena. Trajno povlačenje opreme je status Isključena.
+_Izbegavati_: Zauzetost, stanje opreme, aktivna oprema
+
+**Zauzetost**:
+Činjenica da je primerak rezervisan ili trenutno kod korisnika u određenom terminu; određuje se iz kalendara iznajmljivanja, a ne iz statusa opreme.
+_Izbegavati_: Status "zauzeta"
+
+**Redovna kontrola**:
+Periodična fizička provera primerka na mestu za preuzimanje i vraćanje sa ishodom ispravna, na održavanje ili isključiti. Vraćanje opreme u status Dostupna takođe se beleži kao kontrola sa ishodom ispravna.
+_Izbegavati_: Servis, pregled, popis
+
+**Period kontrole**:
+Broj kalendarskih dana (od 7 do 365) između dve redovne kontrole jednog primerka.
+_Izbegavati_: Interval servisa
+
+**Dospela kontrola**:
+Stanje dostupnog primerka čiji je kalendarski rok sledeće kontrole u zoni Europe/Belgrade jednak današnjem danu ili je prošao.
+_Izbegavati_: Zakasneli servis
+
+**Istorija statusa**:
+Hronološki zapis svih promena statusa jednog primerka sa vremenom, starim i novim statusom, razlogom i administratorom; prvi unos nastaje pri dodavanju opreme.
+_Izbegavati_: Log promena, audit trag
+
+**Mesto za preuzimanje i vraćanje**:
+Jedina lokacija na fakultetu gde oprema stoji i gde se preuzima i vraća radnim danima od 08:00 do 20:00, označena stalnim QR kodom.
+_Izbegavati_: Šalter, magacin, lokacija
+
+### Rezervacije, iznajmljivanja i prijave
+
+**Iznajmljivanje**:
+Jedinstvena stavka koja prolazi kroz životni ciklus od rezervacije do završetka kroz stanja Rezervisano, Aktivno, Završeno, Zatvoreno, Otkazano i Isteklo.
+_Izbegavati_: Narudžbina, pozajmica (kada se razdvaja od rezervacije)
+
+**Termin**:
+Rezervisani vremenski raspon u celim satima unutar jednog radnog dana (ponedeljak do petak, poluotvoreni interval [08:00, 20:00) u zoni Europe/Belgrade), trajanja najmanje 1 sat, najviše 30 kalendarskih dana unapred.
+_Izbegavati_: Slot, period najma
+
+**Prozor za preuzimanje**:
+Vremenski opseg u kojem korisnik sme da potvrdi preuzimanje ili prijavi problem pre preuzimanja: od sat pre rezervisanog početka, ali ne pre 08:00, do rezervisanog kraja (poluotvoren na kraju).
+_Izbegavati_: Vreme dolaska
+
+**Prethodnik**:
+Korisnik koji konkretan primerak opreme trenutno ima ili ga je poslednji imao pre posmatrane rezervacije.
+_Izbegavati_: Prethodni zakupac
+
+**Prekoračenje**:
+Stanje aktivnog iznajmljivanja koje je prešlo svoj rezervisani kraj; za korisnika u tom stanju kaže se da kasni.
+_Izbegavati_: Kazneni period, blokada
+
+**Status plaćanja**:
+Oznaka izmirenja završenog ili zatvorenog iznajmljivanja: Neplaćeno ili Plaćeno; ne menja stanje iznajmljivanja.
+_Izbegavati_: Stanje duga
+
+**Poziv na broj**:
+Jedinstvena referenca po modelu 97 za jedno iznajmljivanje, dodeljena pri kreiranju rezervacije, preko koje se prepoznaje uplata po predračunu.
+_Izbegavati_: Broj fakture, broj transakcije
+
+**Prijava problema**:
+Korisnički izveštaj sa opisom i fotografijom o oštećenju ili nedostajućem primerku, u stanju Nova ili Obrađena (sa odlukom bez mera, na održavanje ili isključiti); sama prijava ne menja status opreme.
+_Izbegavati_: Tiket, reklamacija, incident

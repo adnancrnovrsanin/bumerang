@@ -10,8 +10,14 @@ and wireframes are in `docs/`.
   `CLAUDE.md` and `convex/_generated/ai/guidelines.md` before Convex work.
 - `apps/admin` (`@bumerang/admin`): Next.js web app for the Administrator role.
   Read its `AGENTS.md` before Next.js work.
-- `apps/mobile` (planned): Expo app for the Korisnik role, a client of the same
+- `apps/mobile` (`@bumerang/mobile`): Expo app for the Korisnik role, a client of the same
   backend.
 
-Clients import the API from `@bumerang/backend/convex/_generated/api`. Use bun
-from the repo root: `bun install`, `bun run dev:backend`, `bun run dev:admin`.
+Clients import the API from `@bumerang/backend/convex/_generated/api` and pure domain helpers from `@bumerang/backend/convex/lib/`. Use bun from the repo root: `bun install`, `bun run dev:backend`, `bun run dev:admin`, `bun run dev:mobile`.
+
+## Documentation
+
+- Domain vocabulary and forbidden synonyms: read `CONTEXT.md` before writing UI copy, errors, or schema names.
+- Architectural trade-offs (pure domain seam & client-passed Belgrade midnight, custom password change, offline mutation gate): read `docs/adr/` before altering query time args, auth password flows, or client mutation wrappers.
+- Implemented slice specs as built: `docs/specs/` (S0+S1: `docs/specs/2026-12-06-web-admin-s0-s1.md`).
+- Full slice roadmap and requirements audit (S2-S9 planning reference): `docs/notes/2026-12-05-requirements-audit.md`.
