@@ -719,6 +719,7 @@ export function EquipmentOverview() {
             <SearchField.Group>
               <SearchField.SearchIcon />
               <SearchField.Input
+                aria-label="Pretraga opreme"
                 ref={searchInputRef}
                 placeholder="Pretraži opremu… (/)"
               />
@@ -746,7 +747,7 @@ export function EquipmentOverview() {
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
-              <ListBox>
+              <ListBox aria-label="Tipovi opreme">
                 {EQUIPMENT_FILTER_TYPES.map((type) => (
                   <ListBox.Item
                     key={type}
@@ -781,7 +782,7 @@ export function EquipmentOverview() {
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
-              <ListBox>
+              <ListBox aria-label="Statusi opreme">
                 {EQUIPMENT_FILTER_STATUSES.map((status) => (
                   <ListBox.Item
                     key={status}

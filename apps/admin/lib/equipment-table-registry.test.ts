@@ -45,6 +45,8 @@ describe("equipment table registry and URL state", () => {
     );
     assert.equal(sanitizeReturnPath("//evil.example/steal"), "/");
     assert.equal(sanitizeReturnPath("/\\evil.example"), "/");
+    assert.equal(sanitizeReturnPath("/\t/evil.example"), "/");
+    assert.equal(sanitizeReturnPath("/\n/evil.example"), "/");
     assert.equal(sanitizeReturnPath("https://evil.example"), "/");
     assert.equal(sanitizeReturnPath("javascript:alert(1)"), "/");
     assert.equal(sanitizeReturnPath(""), "/");

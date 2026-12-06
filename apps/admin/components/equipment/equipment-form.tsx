@@ -45,6 +45,7 @@ import {
   EQUIPMENT_DESCRIPTION_MAX,
   EQUIPMENT_NAME_MAX,
   EQUIPMENT_PHOTO_MIME_TYPES,
+  equipmentPhotoFileError,
   parseIntegerInput,
 } from "@bumerang/backend/convex/lib/validation";
 import { EquipmentPhoto } from "@/components/kinds/equipment-kinds";
@@ -239,7 +240,11 @@ function EquipmentFormBody({
     control: form.control,
     name: "photo",
   });
-  const previewUrl = useObjectUrl(selectedPhoto);
+  const validSelectedPhoto =
+    selectedPhoto && equipmentPhotoFileError(selectedPhoto) === null
+      ? selectedPhoto
+      : null;
+  const previewUrl = useObjectUrl(validSelectedPhoto);
 
   useEffect(() => {
     if (failedAttempts > 0) {
@@ -516,7 +521,7 @@ function EquipmentFormBody({
                       <Select.Indicator />
                     </Select.Trigger>
                     <Select.Popover>
-                      <ListBox>
+                      <ListBox aria-label="Tipovi opreme">
                         {EQUIPMENT_TYPES.map((type) => (
                           <ListBox.Item
                             key={type}
@@ -653,6 +658,8 @@ function EquipmentFormBody({
                     field.onChange(null);
                     if (form.formState.isSubmitted || mode === "edit") {
                       void form.trigger("photo");
+                    } else {
+                      form.clearErrors("photo");
                     }
                   };
 

@@ -184,6 +184,9 @@ export function buildEquipmentSearchParams(filters: EquipmentListFilters): strin
   return serialized.length > 0 ? `?${serialized}` : "";
 }
 
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+const SANITIZE_BASE_ORIGIN = "https://bumerang.local";
+
 /** Accepts only same-origin relative paths starting with `/` and not `//`, else returns `"/"`. */
 export function sanitizeReturnPath(raw: string | null): string {
   if (raw === null) {
@@ -192,10 +195,19 @@ export function sanitizeReturnPath(raw: string | null): string {
   const trimmed = raw.trim();
   if (
     trimmed.length === 0 ||
+    CONTROL_CHARS_RE.test(trimmed) ||
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\")
   ) {
+    return "/";
+  }
+  try {
+    const parsed = new URL(trimmed, SANITIZE_BASE_ORIGIN);
+    if (parsed.origin !== SANITIZE_BASE_ORIGIN) {
+      return "/";
+    }
+  } catch {
     return "/";
   }
   return trimmed;

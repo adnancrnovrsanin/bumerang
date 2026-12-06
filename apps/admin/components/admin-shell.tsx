@@ -175,7 +175,7 @@ function SidebarUserMenu({ viewer }: { viewer: Viewer }) {
           </span>
         </span>
       </Button>
-      <Dropdown.Popover placement="top start" offset={6}>
+      <Dropdown.Popover aria-label="Korisnički meni" placement="top start" offset={6}>
         <Dropdown.Menu
           aria-label="Korisnički meni"
           onAction={(key) => {

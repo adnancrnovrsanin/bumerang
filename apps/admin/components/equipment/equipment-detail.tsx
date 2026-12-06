@@ -8,7 +8,6 @@ import { useQuery } from "convex/react";
 import {
   Ban,
   Box,
-  ChevronLeft,
   CircleCheck,
   CircleCheckFill,
   CircleExclamation,
@@ -205,9 +204,9 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
         <title>Oprema nije pronađena — Bumerang administracija</title>
         <Breadcrumbs>
           <Breadcrumbs.Item href={fromPath} className="no-underline">
-            <ChevronLeft className="size-3.5" aria-hidden="true" />
             Pregled opreme
           </Breadcrumbs.Item>
+          <Breadcrumbs.Item>Oprema nije pronađena</Breadcrumbs.Item>
         </Breadcrumbs>
 
         <Card className="p-6">
@@ -260,9 +259,9 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
       <title>{`${equipment.name} — ${EQUIPMENT_TYPE_LABELS[equipment.type]} — Bumerang administracija`}</title>
       <Breadcrumbs>
         <Breadcrumbs.Item href={fromPath} className="no-underline">
-          <ChevronLeft className="size-3.5" aria-hidden="true" />
           Pregled opreme
         </Breadcrumbs.Item>
+        <Breadcrumbs.Item>{equipment.name}</Breadcrumbs.Item>
       </Breadcrumbs>
 
       {justCreated ? (
