@@ -1,8 +1,17 @@
 // Input rules shared by the backend and the apps, so a form shows the same
 // message the server would return. Plain TypeScript with no Convex imports:
-// the mobile app imports this file directly.
+// the web admin and mobile apps import this file directly.
+
+import { EQUIPMENT_TYPES } from "./equipmentMeta";
 
 const FACULTY_EMAIL_DOMAINS = ["etf.bg.ac.rs", "student.etf.bg.ac.rs"];
+
+export const EQUIPMENT_NAME_MAX = 120;
+export const EQUIPMENT_DESCRIPTION_MAX = 1000;
+export const INSPECTION_PERIOD_MIN = 7;
+export const INSPECTION_PERIOD_MAX = 365;
+export const EQUIPMENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const EQUIPMENT_PHOTO_MIME_TYPES = ["image/jpeg", "image/png"] as const;
 
 /** Constraint 12: first and last name are required. */
 export function requiredError(value: string, message: string): string | null {
@@ -68,7 +77,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Any account's email, Administrator included. */
 export function emailFormatError(email: string): string | null {
   if (!EMAIL_PATTERN.test(email.trim())) {
-    return "Unesite ispravan email.";
+    return "Unesi ispravan email.";
   }
   return null;
 }
@@ -84,4 +93,101 @@ export function userEmailError(email: string): string | null {
     return "Email mora biti na domenu etf.bg.ac.rs ili student.etf.bg.ac.rs.";
   }
   return null;
+}
+
+const EQUIPMENT_TYPE_SET: ReadonlySet<string> = new Set(EQUIPMENT_TYPES);
+const EQUIPMENT_PHOTO_MIME_SET: ReadonlySet<string> = new Set(EQUIPMENT_PHOTO_MIME_TYPES);
+
+/** Constraint 12: equipment name is required and at most 120 characters. */
+export function equipmentNameError(name: string): string | null {
+  const trimmed = name.trim();
+  if (trimmed === "") {
+    return "Unesi naziv opreme.";
+  }
+  if ([...trimmed].length > EQUIPMENT_NAME_MAX) {
+    return `Naziv ima najviše ${EQUIPMENT_NAME_MAX} znakova.`;
+  }
+  return null;
+}
+
+/** Constraint 12: equipment type must be one of the fixed EquipmentType values. */
+export function equipmentTypeError(type: string): string | null {
+  if (!EQUIPMENT_TYPE_SET.has(type)) {
+    return "Izaberi tip opreme.";
+  }
+  return null;
+}
+
+/** Constraint 12: equipment description is required and at most 1000 characters. */
+export function equipmentDescriptionError(description: string): string | null {
+  const trimmed = description.trim();
+  if (trimmed === "") {
+    return "Unesi opis opreme.";
+  }
+  if ([...trimmed].length > EQUIPMENT_DESCRIPTION_MAX) {
+    return `Opis ima najviše ${EQUIPMENT_DESCRIPTION_MAX} znakova.`;
+  }
+  return null;
+}
+
+/** Parses non-negative integer input strings; returns NaN for empty, decimals, non-digits, or non-safe integers. */
+export function parseIntegerInput(raw: string): number {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return Number.NaN;
+  }
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
+}
+
+/** Constraint 12: hourly price in RSD must be a safe integer greater than 0. */
+export function equipmentPriceError(pricePerHour: number): string | null {
+  if (!Number.isSafeInteger(pricePerHour) || pricePerHour <= 0) {
+    return "Cena mora biti ceo broj veći od 0.";
+  }
+  return null;
+}
+
+/** Constraint 12: regular inspection period must be a safe integer between 7 and 365 days. */
+export function inspectionPeriodError(days: number): string | null {
+  if (
+    !Number.isSafeInteger(days) ||
+    days < INSPECTION_PERIOD_MIN ||
+    days > INSPECTION_PERIOD_MAX
+  ) {
+    return `Period kontrole mora biti ceo broj od ${INSPECTION_PERIOD_MIN} do ${INSPECTION_PERIOD_MAX} dana.`;
+  }
+  return null;
+}
+
+/** Constraint 12: equipment photo is required (JPG/PNG, max 5 MB). */
+export function equipmentPhotoFileError(
+  file: { type?: string | null; size: number } | null,
+): string | null {
+  if (file === null) {
+    return "Dodaj fotografiju opreme.";
+  }
+  const mime = (file.type ?? "").toLowerCase();
+  if (
+    !EQUIPMENT_PHOTO_MIME_SET.has(mime) ||
+    !Number.isFinite(file.size) ||
+    file.size <= 0 ||
+    file.size > EQUIPMENT_PHOTO_MAX_BYTES
+  ) {
+    return "Fotografija mora biti JPG ili PNG, najviše 5 MB.";
+  }
+  return null;
+}
+
+/** Builds normalized lowercase search text for user lookup indexes. */
+export function buildUserSearchText(fields: {
+  firstName: string;
+  lastName: string;
+  username: string;
+  email: string;
+}): string {
+  return [fields.firstName, fields.lastName, fields.username, fields.email]
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0)
+    .join(" ");
 }
