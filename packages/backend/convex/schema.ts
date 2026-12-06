@@ -99,13 +99,19 @@ export default defineSchema({
   users: defineTable({
     // "admin" uses the web app, "user" the mobile app (spec, assumption 7).
     role: roleValidator,
-    firstName: v.optional(v.string()),
-    lastName: v.optional(v.string()),
-    email: v.optional(v.string()),
-    phone: v.optional(v.string()),
+    firstName: v.string(),
+    lastName: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    username: v.string(),
+    searchText: v.string(),
   })
     // Emails are unique across accounts (assumption 39).
-    .index("by_email", ["email"]),
+    .index("by_email", ["email"])
+    .searchIndex("search_user", {
+      searchField: "searchText",
+      filterFields: ["role"],
+    }),
 
   // One physical unit per row (assumption 28). Never deleted (assumption 31).
   equipment: defineTable({
@@ -126,6 +132,7 @@ export default defineSchema({
     // due list is an index range instead of a scan.
     inspectionDueAt: v.number(),
   })
+    .index("by_name", ["name"])
     .index("by_status", ["status"])
     .index("by_type_and_status", ["type", "status"])
     .index("by_qrCode", ["qrCode"])
@@ -149,6 +156,8 @@ export default defineSchema({
     problemReportId: v.optional(v.id("problemReports")),
     // Set when the change came from an inspection outcome.
     inspectionId: v.optional(v.id("inspections")),
+    // Set when the change came from a rental lifecycle event.
+    rentalId: v.optional(v.id("rentals")),
   }).index("by_equipment", ["equipmentId"]),
 
   // Regular inspections (assumptions 33, 34).
@@ -173,6 +182,19 @@ export default defineSchema({
     pricePerHour: v.number(),
     // Pro forma "poziv na broj", model 97, unique per rental (assumption 25).
     referenceNumber: v.string(),
+    // Monotonic human-facing rental number allocated via counters.
+    number: v.number(),
+    // Marked when a preceding active rental overran into this reservation's slot.
+    slotBlockedByPredecessor: v.optional(v.boolean()),
+
+    // Notification and reminder timestamps.
+    pickupNotifiedAt: v.optional(v.number()),
+    lateWarnedAt: v.optional(v.number()),
+    predecessorReturnedNotifiedAt: v.optional(v.number()),
+    endReminderSentAt: v.optional(v.number()),
+    overdueSince: v.optional(v.number()),
+    lastOverdueReminderAt: v.optional(v.number()),
+    paymentReminderSentAt: v.optional(v.number()),
 
     // Set when cancelled.
     cancelReason: v.optional(cancelReasonValidator),
@@ -200,8 +222,10 @@ export default defineSchema({
   })
     // Overlap checks and per-equipment calendars.
     .index("by_equipment_and_reservedStart", ["equipmentId", "reservedStart"])
+    .index("by_equipment_and_state", ["equipmentId", "state"])
     // Admin calendar across all equipment.
     .index("by_reservedStart", ["reservedStart"])
+    .index("by_state_and_reservedStart", ["state", "reservedStart"])
     // My reservations, active rentals and history.
     .index("by_user_and_state_and_reservedStart", [
       "userId",
@@ -210,6 +234,7 @@ export default defineSchema({
     ])
     // Expiring reservations and overdue rentals.
     .index("by_state_and_reservedEnd", ["state", "reservedEnd"])
+    .index("by_state_and_overdueSince", ["state", "overdueSince"])
     // Unpaid rentals by age (payment reminder on day 5, block after day 7).
     .index("by_paymentStatus_and_actualEnd", ["paymentStatus", "actualEnd"])
     .index("by_user_and_paymentStatus_and_actualEnd", [
@@ -238,6 +263,7 @@ export default defineSchema({
   })
     .index("by_status", ["status"])
     .index("by_equipment", ["equipmentId"])
+    .index("by_equipment_and_status", ["equipmentId", "status"])
     .index("by_rental", ["rentalId"])
     .index("by_previousRental", ["previousRentalId"]),
 
@@ -261,9 +287,17 @@ export default defineSchema({
   pushTokens: defineTable({
     userId: v.id("users"),
     token: v.string(),
+    platform: v.union(v.literal("ios"), v.literal("android")),
+    updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
     .index("by_token", ["token"]),
+
+  // Atomic named counters (e.g. rental sequence numbers).
+  counters: defineTable({
+    name: v.string(),
+    value: v.number(),
+  }).index("by_name", ["name"]),
 
   // The single pickup and return point and its permanent QR code
   // (assumptions 12, 29). Part of the seed data.

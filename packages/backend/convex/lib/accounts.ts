@@ -2,13 +2,13 @@ import { ConvexError } from "convex/values";
 import { components } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { MIN_PASSWORD_LENGTH } from "./validation";
+import { MIN_PASSWORD_LENGTH, buildUserSearchText } from "./validation";
 
 export type AccountProfile = {
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-  phone?: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
 };
 
 /**
@@ -44,7 +44,18 @@ export async function createPasswordAccount(
     profile: AccountProfile;
   },
 ): Promise<Id<"users">> {
-  const userId = await ctx.db.insert("users", { role, ...profile });
+  const searchText = buildUserSearchText({
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    username,
+    email: profile.email,
+  });
+  const userId = await ctx.db.insert("users", {
+    role,
+    ...profile,
+    username,
+    searchText,
+  });
   const usernameResult = await ctx.runMutation(
     components.authUsername.public.setUsername,
     { userId, username },

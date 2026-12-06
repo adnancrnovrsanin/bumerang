@@ -8,7 +8,7 @@ export const { signOut, refreshSession, isAuthenticated } = auth;
 // `signUpWithUsernamePassword` is deliberately not exported: administrator
 // accounts exist up front and cannot be registered (spec, assumption 40).
 // Admin accounts are created with `internal.seed.createAdmin`.
-export const { signInWithUsernamePassword, changePassword } =
+export const { signInWithUsernamePassword } =
   setupUsernamePassword(auth, {
     component: components.authPassword,
     usernameComponent: components.authUsername,

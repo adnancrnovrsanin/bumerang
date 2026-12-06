@@ -8,7 +8,7 @@ export function computeMod97ControlDigits(numericBase: string): string {
   if (!DIGITS_ONLY.test(numericBase)) {
     throw new RangeError("numericBase must be non-empty ASCII digits");
   }
-  const control = 98n - ((BigInt(numericBase) * 100n) % 97n);
+  const control = BigInt(98) - ((BigInt(numericBase) * BigInt(100)) % BigInt(97));
   return control.toString().padStart(2, "0");
 }
 

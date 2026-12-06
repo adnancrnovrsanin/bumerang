@@ -11,6 +11,13 @@
 import type * as auth from "../auth.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_convexErrors from "../lib/convexErrors.js";
+import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
+import type * as lib_errors from "../lib/errors.js";
+import type * as lib_occupancy from "../lib/occupancy.js";
+import type * as lib_pricing from "../lib/pricing.js";
+import type * as lib_reference from "../lib/reference.js";
+import type * as lib_time from "../lib/time.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as seed from "../seed.js";
 import type * as users from "../users.js";
@@ -25,6 +32,13 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
+  "lib/convexErrors": typeof lib_convexErrors;
+  "lib/equipmentMeta": typeof lib_equipmentMeta;
+  "lib/errors": typeof lib_errors;
+  "lib/occupancy": typeof lib_occupancy;
+  "lib/pricing": typeof lib_pricing;
+  "lib/reference": typeof lib_reference;
+  "lib/time": typeof lib_time;
   "lib/validation": typeof lib_validation;
   seed: typeof seed;
   users: typeof users;
