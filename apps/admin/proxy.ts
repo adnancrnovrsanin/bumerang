@@ -17,6 +17,6 @@ export const config = {
   // Everything except the /auth handlers (they own their cookies), Next
   // internals, and static files.
   matcher: [
-    "/((?!auth(?:/|$)|_next/static|_next/image|favicon.ico|bumerang-logo/|.*\.(?:svg|png|ico|jpg|jpeg|webp)$).*)",
+    "/((?!auth(?:/|$)|_next/static|_next/image|favicon.ico|bumerang-logo/|.*\\.(?:svg|png|ico|jpg|jpeg|webp)$).*)",
   ],
 };
