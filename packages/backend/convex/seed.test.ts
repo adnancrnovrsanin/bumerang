@@ -1,0 +1,179 @@
+/// <reference types="vite/client" />
+import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
+import { registerPassword } from "@convex-dev/auth/components/password/test";
+import { registerUsername } from "@convex-dev/auth/components/username/test";
+import { convexTest } from "convex-test";
+import { describe, expect, test } from "vitest";
+import { api, internal } from "./_generated/api";
+import { EQUIPMENT_TYPES } from "./lib/equipmentMeta";
+import { isValidModel97Reference } from "./lib/reference";
+import { seedEquipmentPngBytes } from "./lib/seedAssets";
+import { belgradeDayStart } from "./lib/time";
+import schema from "./schema";
+
+const modules = import.meta.glob("./**/*.ts");
+
+function setup() {
+  const t = convexTest(schema, modules);
+  registerCore(t);
+  registerPassword(t);
+  registerUsername(t);
+  return t;
+}
+
+describe("counters.nextReferenceNumber", () => {
+  test("increments atomically per year and returns valid MOD 97 references", async () => {
+    const t = setup();
+    const first = await t.mutation(internal.counters.nextReferenceNumber, { year: 2026 });
+    const second = await t.mutation(internal.counters.nextReferenceNumber, { year: 2026 });
+    const nextYear = await t.mutation(internal.counters.nextReferenceNumber, { year: 2027 });
+
+    expect(first.number).toBe(1);
+    expect(second.number).toBe(2);
+    expect(nextYear.number).toBe(1);
+    expect(first.referenceNumber).toMatch(/^97 \d{2}-2026-0001$/);
+    expect(second.referenceNumber).toMatch(/^97 \d{2}-2026-0002$/);
+    expect(isValidModel97Reference(first.referenceNumber)).toBe(true);
+    expect(isValidModel97Reference(second.referenceNumber)).toBe(true);
+  });
+});
+
+describe("seed.seedDev", () => {
+  test("populates all required domain entities idempotently with valid PNGs and signable admin", async () => {
+    const t = setup();
+    const first = await t.action(internal.seed.seedDev, {});
+    expect(first).toEqual({
+      adminCreated: true,
+      usersCreated: 3,
+      equipmentCreated: 10,
+      pickupPointCreated: true,
+    });
+
+    // Seeded admin signs in and inspects seeded data
+    const signIn = await t.mutation(api.auth.signInWithUsernamePassword, {
+      username: "admin",
+      password: "admin1234",
+    });
+    if (signIn.status !== "complete") throw new Error("admin sign-in failed");
+    const asAdmin = t.withIdentity(sessionIdentity(signIn.tokens));
+
+    const today = belgradeDayStart(Date.now());
+    const list = await asAdmin.query(api.equipment.list, {
+      todayStartMs: today,
+      paginationOpts: { numItems: 25, cursor: null },
+    });
+    expect(list.page).toHaveLength(10);
+    expect(new Set(list.page.map((e) => e.type)).size).toBe(6);
+    expect(new Set(list.page.map((e) => e.status)).size).toBe(3);
+    expect(list.page.filter((e) => e.inspectionState.kind === "overdue")).toHaveLength(2);
+    expect(list.page.filter((e) => e.inspectionState.kind === "dueSoon")).toHaveLength(1);
+    expect(await asAdmin.query(api.dashboard.counters, { todayStartMs: today })).toMatchObject({
+      inspectionsDue: 2,
+    });
+
+    // Every equipment item has a valid PNG in _storage and at least one status-history row
+    const storageCheck = await t.run(async (ctx) => {
+      const items = await ctx.db.query("equipment").collect();
+      const validPhotos = [];
+      for (const item of items) {
+        const meta = await ctx.db.system.get("_storage", item.photoId);
+        const history = await ctx.db
+          .query("equipmentStatusChanges")
+          .withIndex("by_equipment", (q) => q.eq("equipmentId", item._id))
+          .collect();
+        validPhotos.push({ contentType: meta?.contentType, size: meta?.size ?? 0, historyCount: history.length });
+      }
+      const pickup = await ctx.db
+        .query("pickupPoints")
+        .withIndex("by_qrCode", (q) => q.eq("qrCode", "bumerang:place:etf-lab-1"))
+        .unique();
+      const users = await ctx.db.query("users").collect();
+      return { validPhotos, pickup, usernames: users.map((u) => u.username).sort() };
+    });
+    expect(storageCheck.pickup?.qrCode).toBe("bumerang:place:etf-lab-1");
+    expect(storageCheck.usernames).toEqual(["admin", "ivana_i", "jelena_j", "marko_p"]);
+    for (const p of storageCheck.validPhotos) {
+      expect(p.contentType).toBe("image/png");
+      expect(p.size).toBeGreaterThan(0);
+      expect(p.historyCount).toBeGreaterThanOrEqual(1);
+    }
+
+    // Second run is idempotent with zero duplicates
+    const second = await t.action(internal.seed.seedDev, {});
+    expect(second).toEqual({
+      adminCreated: false,
+      usersCreated: 0,
+      equipmentCreated: 0,
+      pickupPointCreated: false,
+    });
+
+    // Reset mode rebuilds cleanly
+    const resetRun = await t.action(internal.seed.seedDev, { reset: true });
+    expect(resetRun.equipmentCreated).toBe(10);
+    expect(resetRun.pickupPointCreated).toBe(true);
+  });
+
+  test("restores existing admin password and leaves zero orphaned _storage blobs on idempotent or reset runs", async () => {
+    const t = setup();
+    await t.action(internal.seed.seedDev, {});
+
+    // Change admin password via createAdmin to simulate a modified password
+    const updated = await t.mutation(internal.seed.createAdmin, {
+      username: "admin",
+      password: "changed-pass-99",
+      firstName: "Ana",
+      lastName: "Petrović",
+      email: "admin@etf.bg.ac.rs",
+      phone: "+381601112233",
+    });
+    expect(updated.created).toBe(false);
+
+    // Idempotent seedDev restores admin password to admin1234 and does not create orphaned storage blobs
+    const second = await t.action(internal.seed.seedDev, {});
+    expect(second.adminCreated).toBe(false);
+    expect(second.equipmentCreated).toBe(0);
+
+    const signIn = await t.mutation(api.auth.signInWithUsernamePassword, {
+      username: "admin",
+      password: "admin1234",
+    });
+    expect(signIn.status).toBe("complete");
+
+    const storageAfterIdempotent = await t.run(async (ctx) => {
+      const files = await ctx.db.system.query("_storage").collect();
+      const nonAvailableHistoryCounts = [];
+      const items = await ctx.db.query("equipment").collect();
+      for (const item of items) {
+        if (item.status !== "available") {
+          const history = await ctx.db
+            .query("equipmentStatusChanges")
+            .withIndex("by_equipment", (q) => q.eq("equipmentId", item._id))
+            .collect();
+          nonAvailableHistoryCounts.push(history.length);
+        }
+      }
+      return { storageCount: files.length, nonAvailableHistoryCounts };
+    });
+    expect(storageAfterIdempotent.storageCount).toBe(10);
+    expect(storageAfterIdempotent.nonAvailableHistoryCounts).toEqual([2, 2, 2]);
+
+    // Reset cleans up old _storage blobs before reseeding 10 new ones
+    await t.action(internal.seed.seedDev, { reset: true });
+    const storageAfterReset = await t.run(async (ctx) => {
+      const files = await ctx.db.system.query("_storage").collect();
+      return files.length;
+    });
+    expect(storageAfterReset).toBe(10);
+  });
+
+  test("seedEquipmentPngBytes embeds distinct valid PNGs for every EquipmentType", () => {
+    const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    const encodedSet = new Set<string>();
+    for (const type of EQUIPMENT_TYPES) {
+      const bytes = seedEquipmentPngBytes(type);
+      expect(Array.from(bytes.slice(0, 8))).toEqual(pngSignature);
+      encodedSet.add(Buffer.from(bytes).toString("base64"));
+    }
+    expect(encodedSet.size).toBe(EQUIPMENT_TYPES.length);
+  });
+});

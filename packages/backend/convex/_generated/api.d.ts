@@ -9,17 +9,20 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as counters from "../counters.js";
 import type * as dashboard from "../dashboard.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_convexErrors from "../lib/convexErrors.js";
+import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_reference from "../lib/reference.js";
+import type * as lib_seedAssets from "../lib/seedAssets.js";
 import type * as lib_time from "../lib/time.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
@@ -34,17 +37,20 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  counters: typeof counters;
   dashboard: typeof dashboard;
   equipment: typeof equipment;
   files: typeof files;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
   "lib/convexErrors": typeof lib_convexErrors;
+  "lib/counters": typeof lib_counters;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
   "lib/errors": typeof lib_errors;
   "lib/occupancy": typeof lib_occupancy;
   "lib/pricing": typeof lib_pricing;
   "lib/reference": typeof lib_reference;
+  "lib/seedAssets": typeof lib_seedAssets;
   "lib/time": typeof lib_time;
   "lib/uploads": typeof lib_uploads;
   "lib/validation": typeof lib_validation;

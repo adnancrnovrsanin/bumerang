@@ -1,7 +1,17 @@
 import { v } from "convex/values";
-import { components } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { components, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  type MutationCtx,
+  internalAction,
+  internalMutation,
+  internalQuery,
+} from "./_generated/server";
 import { createPasswordAccount, setAccountPassword } from "./lib/accounts";
+import type { EquipmentStatus, EquipmentType } from "./lib/equipmentMeta";
+import { seedEquipmentPngBytes } from "./lib/seedAssets";
+import { addCalendarDays, belgradeDayStart, computeInspectionDueAt } from "./lib/time";
+import { deleteStorageIfExists } from "./lib/uploads";
 import {
   buildUserSearchText,
   emailFormatError,
@@ -10,8 +20,266 @@ import {
   passwordError,
   phoneError,
   requiredError,
+  userEmailError,
   usernameError,
 } from "./lib/validation";
+import {
+  equipmentStatusValidator,
+  equipmentTypeValidator,
+  roleValidator,
+} from "./schema";
+
+const RESET_BATCH_SIZE = 100;
+
+const SEED_ADMIN = {
+  role: "admin" as const,
+  username: "admin",
+  password: "admin1234",
+  firstName: "Ana",
+  lastName: "Petrović",
+  email: "admin@etf.bg.ac.rs",
+  phone: "+381601112233",
+};
+
+const SEED_USERS = [
+  {
+    role: "user" as const,
+    username: "marko_p",
+    password: "lozinka123",
+    firstName: "Marko",
+    lastName: "Petrović",
+    email: "mp210101d@student.etf.bg.ac.rs",
+    phone: "+381641112201",
+  },
+  {
+    role: "user" as const,
+    username: "ivana_i",
+    password: "lozinka123",
+    firstName: "Ivana",
+    lastName: "Ilić",
+    email: "ii210202d@student.etf.bg.ac.rs",
+    phone: "+381641112202",
+  },
+  {
+    role: "user" as const,
+    username: "jelena_j",
+    password: "lozinka123",
+    firstName: "Jelena",
+    lastName: "Jovanović",
+    email: "jelena.jovanovic@etf.bg.ac.rs",
+    phone: "+381641112203",
+  },
+] as const;
+
+const SEED_PICKUP_POINT = {
+  name: "Mesto za preuzimanje i vraćanje — ETF Lab 1",
+  qrCode: "bumerang:place:etf-lab-1",
+};
+
+type SeedEquipmentDefinition = {
+  qrCode: string;
+  name: string;
+  type: EquipmentType;
+  description: string;
+  pricePerHour: number;
+  inspectionPeriodDays: number;
+  status: EquipmentStatus;
+  dueOffsetDays: number;
+  statusChangeReason?: string;
+};
+
+const SEED_EQUIPMENT: readonly SeedEquipmentDefinition[] = [
+  {
+    qrCode: "bumerang:eq:seed000000000001",
+    name: "Sony Alpha A7 IV",
+    type: "camera",
+    description: "Full-frame fotoaparat sa 24-70mm f/2.8 objektivom za terensko i studijsko snimanje.",
+    pricePerHour: 450,
+    inspectionPeriodDays: 90,
+    status: "available",
+    dueOffsetDays: -6,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000002",
+    name: "Canon EOS R6 Mark II",
+    type: "camera",
+    description: "Bezzrcalna kamera visoke osetljivosti sa dve baterije i brzim SD karticama.",
+    pricePerHour: 420,
+    inspectionPeriodDays: 90,
+    status: "available",
+    dueOffsetDays: 25,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000003",
+    name: "Rode Wireless Pro",
+    type: "microphone",
+    description: "Dvokanalni bežični komplet mikrofona sa lavalier dodacima i kutijom za punjenje.",
+    pricePerHour: 180,
+    inspectionPeriodDays: 60,
+    status: "available",
+    dueOffsetDays: -2,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000004",
+    name: "Shure SM7B",
+    type: "microphone",
+    description: "Dinamički studijski mikrofon za govor i podkast snimanja sa pop filterom.",
+    pricePerHour: 150,
+    inspectionPeriodDays: 60,
+    status: "maintenance",
+    dueOffsetDays: 20,
+    statusChangeReason: "Potrebna zamena XLR kabla i provera kapsule mikrofona.",
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000005",
+    name: "MacBook Pro 14 M3",
+    type: "laptop",
+    description: "Radna stanica sa 16 GB memorije i paketom alata za montažu videa i zvuka.",
+    pricePerHour: 550,
+    inspectionPeriodDays: 120,
+    status: "available",
+    dueOffsetDays: 3,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000006",
+    name: "Lenovo ThinkPad X1 Carbon",
+    type: "laptop",
+    description: "Prenosivi računar za prezentacije, laboratorijske vežbe i terenska merenja.",
+    pricePerHour: 400,
+    inspectionPeriodDays: 120,
+    status: "available",
+    dueOffsetDays: 45,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000007",
+    name: "Epson EB-FH52",
+    type: "projector",
+    description: "Full HD projektor jačine 4000 lumena sa HDMI kablom i daljinskim upravljačem.",
+    pricePerHour: 320,
+    inspectionPeriodDays: 90,
+    status: "maintenance",
+    dueOffsetDays: 30,
+    statusChangeReason: "Zakazano čišćenje filtera i provera radnih sati lampe.",
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000008",
+    name: "Manfrotto 055XPRO3",
+    type: "tripod",
+    description: "Aluminijumski tronožac sa fluidnom video glavom i brzospojnom pločicom.",
+    pricePerHour: 120,
+    inspectionPeriodDays: 180,
+    status: "available",
+    dueOffsetDays: 14,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000009",
+    name: "Joby GorillaPod 5K",
+    type: "tripod",
+    description: "Fleksibilni kompaktni stativ za akcione kamere i lakšu foto-opremu.",
+    pricePerHour: 90,
+    inspectionPeriodDays: 180,
+    status: "excluded",
+    dueOffsetDays: 15,
+    statusChangeReason: "Polomljen zglob glave stativa, oprema je trajno isključena.",
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000010",
+    name: "Aputure Amaran 200x S",
+    type: "other",
+    description: "Bi-color LED studijsko svetlo sa softbox difuzorom i stativom za rasvetu.",
+    pricePerHour: 260,
+    inspectionPeriodDays: 90,
+    status: "available",
+    dueOffsetDays: 75,
+  },
+];
+
+async function upsertAccount(
+  ctx: MutationCtx,
+  args: {
+    role: "admin" | "user";
+    username: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+  },
+  options: { strictAdminRoleError: boolean; allowAnyEmailDomain: boolean },
+): Promise<{ userId: Id<"users">; created: boolean }> {
+  const firstName = args.firstName.trim();
+  const lastName = args.lastName.trim();
+  const email = normalizeEmail(args.email);
+  const phone = normalizePhone(args.phone);
+
+  const emailErr = options.allowAnyEmailDomain
+    ? emailFormatError(email)
+    : userEmailError(email);
+
+  const validationError =
+    usernameError(args.username) ??
+    passwordError(args.password) ??
+    requiredError(firstName, "Unesi ime.") ??
+    requiredError(lastName, "Unesi prezime.") ??
+    emailErr ??
+    phoneError(phone);
+  if (validationError !== null) {
+    throw new Error(validationError);
+  }
+
+  const profile = { firstName, lastName, email, phone };
+  const existing = await ctx.runQuery(
+    components.authUsername.public.getUserIdByUsername,
+    { username: args.username },
+  );
+
+  const emailOwner = await ctx.db
+    .query("users")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .first();
+
+  if (existing === null) {
+    if (emailOwner !== null) {
+      throw new Error("Ovaj email već koristi drugi nalog.");
+    }
+    // Throws when the components refuse the username or the password,
+    // which rolls back the whole account.
+    const userId = await createPasswordAccount(ctx, {
+      role: args.role,
+      username: args.username,
+      password: args.password,
+      profile,
+    });
+    return { userId, created: true };
+  }
+
+  const id = ctx.db.normalizeId("users", existing);
+  const user = id === null ? null : await ctx.db.get("users", id);
+  if (user === null) {
+    throw new Error(`Username ${args.username} belongs to an unknown user.`);
+  }
+  if (user.role !== args.role) {
+    if (options.strictAdminRoleError) {
+      throw new Error(`User ${args.username} exists and is not an administrator.`);
+    }
+    throw new Error(`User ${args.username} exists with unexpected role ${user.role}.`);
+  }
+  if (emailOwner !== null && emailOwner._id !== user._id) {
+    throw new Error("Ovaj email već koristi drugi nalog.");
+  }
+
+  await ctx.db.patch("users", user._id, {
+    ...profile,
+    searchText: buildUserSearchText({
+      firstName,
+      lastName,
+      username: user.username,
+      email,
+    }),
+  });
+  await setAccountPassword(ctx, user._id, args.password);
+  return { userId: user._id, created: false };
+}
 
 /**
  * Create an administrator account, or reset the password and profile of an existing one.
@@ -35,70 +303,296 @@ export const createAdmin = internalMutation({
   },
   returns: v.object({ userId: v.id("users"), created: v.boolean() }),
   handler: async (ctx, args) => {
-    const firstName = args.firstName.trim();
-    const lastName = args.lastName.trim();
-    const email = normalizeEmail(args.email);
-    const phone = normalizePhone(args.phone);
+    return await upsertAccount(
+      ctx,
+      { role: "admin", ...args },
+      { strictAdminRoleError: true, allowAnyEmailDomain: true },
+    );
+  },
+});
 
-    const validationError =
-      usernameError(args.username) ??
-      passwordError(args.password) ??
-      requiredError(firstName, "Unesi ime.") ??
-      requiredError(lastName, "Unesi prezime.") ??
-      emailFormatError(email) ??
-      phoneError(phone);
-    if (validationError !== null) {
-      throw new Error(validationError);
+/** Deletes dev domain tables and their referenced `_storage` blobs in bounded batches. */
+export const resetDevData = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const storageIds = new Set<Id<"_storage">>();
+
+    while (true) {
+      const batch = await ctx.db.query("equipment").take(RESET_BATCH_SIZE);
+      if (batch.length === 0) break;
+      for (const doc of batch) {
+        storageIds.add(doc.photoId);
+        await ctx.db.delete("equipment", doc._id);
+      }
     }
 
-    const profile = { firstName, lastName, email, phone };
-    const existing = await ctx.runQuery(
-      components.authUsername.public.getUserIdByUsername,
-      { username: args.username },
-    );
+    while (true) {
+      const batch = await ctx.db.query("rentals").take(RESET_BATCH_SIZE);
+      if (batch.length === 0) break;
+      for (const doc of batch) {
+        for (const photoId of doc.returnPhotoIds ?? []) {
+          storageIds.add(photoId);
+        }
+        await ctx.db.delete("rentals", doc._id);
+      }
+    }
 
-    const emailOwner = await ctx.db
-      .query("users")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .first();
+    while (true) {
+      const batch = await ctx.db.query("problemReports").take(RESET_BATCH_SIZE);
+      if (batch.length === 0) break;
+      for (const doc of batch) {
+        storageIds.add(doc.photoId);
+        await ctx.db.delete("problemReports", doc._id);
+      }
+    }
+
+    const plainTables = [
+      "equipmentStatusChanges",
+      "inspections",
+      "notifications",
+      "pushTokens",
+      "pickupPoints",
+      "counters",
+    ] as const;
+
+    for (const table of plainTables) {
+      while (true) {
+        const batch = await ctx.db.query(table).take(RESET_BATCH_SIZE);
+        if (batch.length === 0) break;
+        for (const doc of batch) {
+          await ctx.db.delete(table, doc._id);
+        }
+      }
+    }
+
+    for (const storageId of storageIds) {
+      await deleteStorageIfExists(ctx, storageId);
+    }
+
+    return null;
+  },
+});
+
+/** Creates or restores a seeded user/admin account idempotently. */
+export const upsertSeedUser = internalMutation({
+  args: {
+    role: roleValidator,
+    username: v.string(),
+    password: v.string(),
+    firstName: v.string(),
+    lastName: v.string(),
+    email: v.string(),
+    phone: v.string(),
+  },
+  returns: v.object({ userId: v.id("users"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    return await upsertAccount(ctx, args, {
+      strictAdminRoleError: false,
+      allowAnyEmailDomain: args.role === "admin",
+    });
+  },
+});
+
+/** Creates or updates the permanent pickup/return point idempotently by `qrCode`. */
+export const upsertPickupPoint = internalMutation({
+  args: {
+    name: v.string(),
+    qrCode: v.string(),
+  },
+  returns: v.object({
+    pickupPointId: v.id("pickupPoints"),
+    created: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("pickupPoints")
+      .withIndex("by_qrCode", (q) => q.eq("qrCode", args.qrCode))
+      .unique();
 
     if (existing === null) {
-      if (emailOwner !== null) {
-        throw new Error("Ovaj email već koristi drugi nalog.");
-      }
-      // Throws when the components refuse the username or the password,
-      // which rolls back the whole account.
-      const userId = await createPasswordAccount(ctx, {
-        role: "admin",
-        username: args.username,
-        password: args.password,
-        profile,
+      const pickupPointId = await ctx.db.insert("pickupPoints", {
+        name: args.name,
+        qrCode: args.qrCode,
       });
-      return { userId, created: true };
+      return { pickupPointId, created: true };
     }
 
-    const id = ctx.db.normalizeId("users", existing);
-    const user = id === null ? null : await ctx.db.get("users", id);
-    if (user === null) {
-      throw new Error(`Username ${args.username} belongs to an unknown user.`);
+    if (existing.name !== args.name) {
+      await ctx.db.patch("pickupPoints", existing._id, { name: args.name });
     }
-    if (user.role !== "admin") {
-      throw new Error(`User ${args.username} exists and is not an administrator.`);
+    return { pickupPointId: existing._id, created: false };
+  },
+});
+
+/** Returns the subset of `qrCodes` already present in `equipment`. */
+export const existingEquipmentQrCodes = internalQuery({
+  args: { qrCodes: v.array(v.string()) },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const existing: string[] = [];
+    for (const qrCode of args.qrCodes) {
+      const match = await ctx.db
+        .query("equipment")
+        .withIndex("by_qrCode", (q) => q.eq("qrCode", qrCode))
+        .unique();
+      if (match !== null) {
+        existing.push(qrCode);
+      }
     }
-    if (emailOwner !== null && emailOwner._id !== user._id) {
-      throw new Error("Ovaj email već koristi drugi nalog.");
+    return existing;
+  },
+});
+
+/** Inserts a seeded equipment item and its initial status-history rows if `qrCode` is absent. */
+export const seedEquipmentItem = internalMutation({
+  args: {
+    name: v.string(),
+    type: equipmentTypeValidator,
+    description: v.string(),
+    pricePerHour: v.number(),
+    inspectionPeriodDays: v.number(),
+    photoId: v.id("_storage"),
+    status: equipmentStatusValidator,
+    qrCode: v.string(),
+    lastInspectionAt: v.number(),
+    inspectionDueAt: v.number(),
+    adminId: v.id("users"),
+    statusChangeReason: v.optional(v.string()),
+  },
+  returns: v.object({
+    equipmentId: v.id("equipment"),
+    created: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("equipment")
+      .withIndex("by_qrCode", (q) => q.eq("qrCode", args.qrCode))
+      .unique();
+
+    if (existing !== null) {
+      await deleteStorageIfExists(ctx, args.photoId);
+      return { equipmentId: existing._id, created: false };
     }
 
-    await ctx.db.patch("users", user._id, {
-      ...profile,
-      searchText: buildUserSearchText({
-        firstName,
-        lastName,
-        username: user.username,
-        email,
-      }),
+    const equipmentId = await ctx.db.insert("equipment", {
+      name: args.name,
+      type: args.type,
+      description: args.description,
+      pricePerHour: args.pricePerHour,
+      inspectionPeriodDays: args.inspectionPeriodDays,
+      photoId: args.photoId,
+      status: args.status,
+      qrCode: args.qrCode,
+      lastInspectionAt: args.lastInspectionAt,
+      inspectionDueAt: args.inspectionDueAt,
     });
-    await setAccountPassword(ctx, user._id, args.password);
-    return { userId: user._id, created: false };
+
+    await ctx.db.insert("equipmentStatusChanges", {
+      equipmentId,
+      toStatus: "available",
+      reason: "dodavanje opreme",
+      adminId: args.adminId,
+    });
+
+    if (args.status !== "available") {
+      await ctx.db.insert("equipmentStatusChanges", {
+        equipmentId,
+        fromStatus: "available",
+        toStatus: args.status,
+        reason: args.statusChangeReason ?? "Promena statusa tokom inicijalizacije.",
+        adminId: args.adminId,
+      });
+    }
+
+    return { equipmentId, created: true };
+  },
+});
+
+/** Idempotently seeds dev users, pickup point, and 10 equipment items with valid PNG photos. */
+export const seedDev = internalAction({
+  args: { reset: v.optional(v.boolean()) },
+  returns: v.object({
+    adminCreated: v.boolean(),
+    usersCreated: v.number(),
+    equipmentCreated: v.number(),
+    pickupPointCreated: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    if (args.reset) {
+      const resetResult: null = await ctx.runMutation(internal.seed.resetDevData, {});
+      void resetResult;
+    }
+
+    const adminResult: { userId: Id<"users">; created: boolean } = await ctx.runMutation(
+      internal.seed.upsertSeedUser,
+      SEED_ADMIN,
+    );
+
+    let usersCreated = 0;
+    for (const user of SEED_USERS) {
+      const res: { userId: Id<"users">; created: boolean } = await ctx.runMutation(
+        internal.seed.upsertSeedUser,
+        user,
+      );
+      if (res.created) {
+        usersCreated++;
+      }
+    }
+
+    const pickupResult: { pickupPointId: Id<"pickupPoints">; created: boolean } =
+      await ctx.runMutation(internal.seed.upsertPickupPoint, SEED_PICKUP_POINT);
+
+    const existingQrCodes: string[] = await ctx.runQuery(
+      internal.seed.existingEquipmentQrCodes,
+      { qrCodes: SEED_EQUIPMENT.map((item) => item.qrCode) },
+    );
+    const existingQrSet = new Set(existingQrCodes);
+
+    const todayStart = belgradeDayStart(Date.now());
+    let equipmentCreated = 0;
+
+    for (const item of SEED_EQUIPMENT) {
+      if (existingQrSet.has(item.qrCode)) {
+        continue;
+      }
+
+      const pngBytes = seedEquipmentPngBytes(item.type);
+      const photoId = await ctx.storage.store(new Blob([pngBytes], { type: "image/png" }));
+      const targetDueAt = addCalendarDays(todayStart, item.dueOffsetDays);
+      const lastInspectionAt = addCalendarDays(targetDueAt, -item.inspectionPeriodDays);
+      const inspectionDueAt = computeInspectionDueAt(
+        lastInspectionAt,
+        item.inspectionPeriodDays,
+      );
+
+      const eqResult: { equipmentId: Id<"equipment">; created: boolean } =
+        await ctx.runMutation(internal.seed.seedEquipmentItem, {
+          name: item.name,
+          type: item.type,
+          description: item.description,
+          pricePerHour: item.pricePerHour,
+          inspectionPeriodDays: item.inspectionPeriodDays,
+          photoId,
+          status: item.status,
+          qrCode: item.qrCode,
+          lastInspectionAt,
+          inspectionDueAt,
+          adminId: adminResult.userId,
+          ...(item.statusChangeReason !== undefined
+            ? { statusChangeReason: item.statusChangeReason }
+            : {}),
+        });
+      if (eqResult.created) {
+        equipmentCreated++;
+      }
+    }
+
+    return {
+      adminCreated: adminResult.created,
+      usersCreated,
+      equipmentCreated,
+      pickupPointCreated: pickupResult.created,
+    };
   },
 });
