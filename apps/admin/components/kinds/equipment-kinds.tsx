@@ -175,7 +175,7 @@ export function CountBadge({
   }
 
   return (
-    <Chip className={className} color="warning" size="sm" variant="soft">
+    <Chip className={className} color="danger" size="sm" variant="soft">
       <Chip.Label className="tabular-nums">{count}</Chip.Label>
     </Chip>
   );
