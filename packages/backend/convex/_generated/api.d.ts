@@ -9,6 +9,9 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as dashboard from "../dashboard.js";
+import type * as equipment from "../equipment.js";
+import type * as files from "../files.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_convexErrors from "../lib/convexErrors.js";
@@ -18,6 +21,7 @@ import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_reference from "../lib/reference.js";
 import type * as lib_time from "../lib/time.js";
+import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as seed from "../seed.js";
 import type * as users from "../users.js";
@@ -30,6 +34,9 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  dashboard: typeof dashboard;
+  equipment: typeof equipment;
+  files: typeof files;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
   "lib/convexErrors": typeof lib_convexErrors;
@@ -39,6 +46,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pricing": typeof lib_pricing;
   "lib/reference": typeof lib_reference;
   "lib/time": typeof lib_time;
+  "lib/uploads": typeof lib_uploads;
   "lib/validation": typeof lib_validation;
   seed: typeof seed;
   users: typeof users;
