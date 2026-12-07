@@ -22,6 +22,17 @@ export default function AppLayout() {
           }}
         />
         <Stack.Screen name="lozinka" options={{ title: 'Promena lozinke' }} />
+        <Stack.Screen name="rezervacija/nova" options={{ title: 'Rezervacija' }} />
+        <Stack.Screen
+          name="rezervacija/potvrda/[id]"
+          options={{
+            title: 'Rezervacija potvrđena',
+            headerBackVisible: false,
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen name="rezervacije/[id]" options={{ title: 'Detalj rezervacije' }} />
+        <Stack.Screen name="rezervacije/[id]/zamena" options={{ title: 'Zamena primerka' }} />
       </Stack>
     </CatalogFilterProvider>
   );

@@ -232,13 +232,34 @@ export function EquipmentDetailScreen({
     setPickedSelection({ scopeKey, dayStartMs: nextDayStartMs });
   };
 
+  const openBooking = (bookingStartHour?: number, bookingEndHour?: number) => {
+    router.push(
+      bookingStartHour !== undefined && bookingEndHour !== undefined
+        ? {
+            pathname: '/rezervacija/nova',
+            params: {
+              equipmentId: detail.equipment._id,
+              day: String(selectedDayStartMs),
+              startHour: String(bookingStartHour),
+              endHour: String(bookingEndHour),
+            },
+          }
+        : {
+            pathname: '/rezervacija/nova',
+            params: {
+              equipmentId: detail.equipment._id,
+              day: String(selectedDayStartMs),
+            },
+          },
+    );
+  };
+
   return (
-    <>
+    <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: detail.equipment.name }} />
       <ScrollView
-        className="flex-1 bg-background"
-        contentContainerClassName="gap-5 px-4 pt-4"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+        className="flex-1"
+        contentContainerClassName="gap-5 px-4 pt-4 pb-6">
         <EquipmentPhoto
           photoUrl={detail.equipment.photoUrl}
           type={detail.equipment.type}
@@ -329,6 +350,8 @@ export function EquipmentDetailScreen({
                           slot.startHour >= activeHighlightedTerm.startHour &&
                           slot.startHour < activeHighlightedTerm.endHour
                         }
+                        onPress={(slotStartHour) => openBooking(slotStartHour, slotStartHour + 1)}
+                        accessibilityHint="Otvara ekran za rezervaciju ovog termina"
                       />
                     </View>
                   ))}
@@ -346,6 +369,20 @@ export function EquipmentDetailScreen({
           )}
         </View>
       </ScrollView>
+
+      <View
+        className="border-t border-border bg-surface px-4 pt-3"
+        style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+        <Button
+          size="lg"
+          onPress={() =>
+            openBooking(activeHighlightedTerm?.startHour, activeHighlightedTerm?.endHour)
+          }>
+          <Button.Label>
+            {activeHighlightedTerm !== null ? 'Rezerviši izabrani termin' : 'Rezerviši termin'}
+          </Button.Label>
+        </Button>
+      </View>
 
       <Dialog isOpen={calendarOpen} onOpenChange={setCalendarOpen}>
         <Dialog.Portal>
@@ -383,6 +420,6 @@ export function EquipmentDetailScreen({
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog>
-    </>
+    </View>
   );
 }

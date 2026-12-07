@@ -3,7 +3,7 @@ import { EQUIPMENT_TYPE_LABELS, type EquipmentType } from '@bumerang/backend/con
 import { formatDinars } from '@bumerang/backend/convex/lib/pricing';
 import { Image } from 'expo-image';
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
-import { Chip, Typography, useThemeColor } from 'heroui-native';
+import { Chip, PressableFeedback, Typography, useThemeColor } from 'heroui-native';
 import { useState, type JSX } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -81,11 +81,13 @@ export function EquipmentPhoto({
   type,
   aspectClassName,
   accessibilityLabel,
+  iconSize = 32,
 }: {
   photoUrl: string | null;
   type: EquipmentType;
   aspectClassName: string;
   accessibilityLabel: string;
+  iconSize?: number;
 }): JSX.Element {
   const mutedColor = useThemeColor('muted');
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export function EquipmentPhoto({
           onError={() => setFailedUrl(photoUrl)}
         />
       ) : (
-        <SymbolView name={EQUIPMENT_TYPE_SYMBOLS[type]} size={32} tintColor={mutedColor} />
+        <SymbolView name={EQUIPMENT_TYPE_SYMBOLS[type]} size={iconSize} tintColor={mutedColor} />
       )}
     </View>
   );
@@ -153,33 +155,54 @@ const DAY_SLOT_CONFIG: Record<
 export function DaySlotTile({
   slot,
   isHighlighted = false,
+  isSelected = false,
+  onPress,
+  accessibilityHint,
 }: {
   slot: DaySlot;
   isHighlighted?: boolean;
+  isSelected?: boolean;
+  onPress?: (startHour: number) => void;
+  accessibilityHint?: string;
 }): JSX.Element {
-  const [successColor, mutedColor, accentColor] = useThemeColor(['success', 'muted', 'accent']);
+  const [successColor, mutedColor, accentColor, accentForeground] = useThemeColor([
+    'success',
+    'muted',
+    'accent',
+    'accent-foreground',
+  ]);
   const config = DAY_SLOT_CONFIG[slot.state];
-  const highlightedFree = isHighlighted && slot.state === 'free';
+  const selectedFree = isSelected && slot.state === 'free';
+  const highlightedFree = !selectedFree && isHighlighted && slot.state === 'free';
+  const isInteractive = slot.state === 'free' && onPress !== undefined;
 
-  const containerClassName = highlightedFree
-    ? 'border-accent bg-accent-soft'
-    : config.containerClassName;
-  const stateClassName = highlightedFree ? 'text-accent-soft-foreground' : config.stateClassName;
-  const iconColor = highlightedFree
-    ? accentColor
-    : config.iconColorToken === 'success'
-      ? successColor
-      : mutedColor;
+  let containerClassName = config.containerClassName;
+  let hourLabelClassName = config.labelClassName;
+  let stateClassName = config.stateClassName;
+  let stateLabel = config.label;
+  let iconColor = config.iconColorToken === 'success' ? successColor : mutedColor;
+  let accessibilityLabel = `${slot.label}, ${config.label}`;
 
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${slot.label}, ${config.label}${highlightedFree ? ', izabrani termin' : ''}`}
-      className={`gap-1 rounded-xl border px-3 py-2.5 ${containerClassName}`}>
+  if (selectedFree) {
+    containerClassName = 'border-accent bg-accent';
+    hourLabelClassName = 'text-accent-foreground';
+    stateClassName = 'text-accent-foreground';
+    stateLabel = 'Izabrano';
+    iconColor = accentForeground;
+    accessibilityLabel = `${slot.label}, Izabrano`;
+  } else if (highlightedFree) {
+    containerClassName = 'border-accent bg-accent-soft';
+    stateClassName = 'text-accent-soft-foreground';
+    iconColor = accentColor;
+    accessibilityLabel = `${slot.label}, ${config.label}, izabrani termin`;
+  }
+
+  const content = (
+    <>
       <Typography
         type="body-sm"
         weight="semibold"
-        className={`tabular-nums ${config.labelClassName}`}>
+        className={`tabular-nums ${hourLabelClassName}`}>
         {slot.label}
       </Typography>
       <View className="flex-row items-center gap-1">
@@ -189,9 +212,33 @@ export function DaySlotTile({
           weight={slot.state === 'free' ? 'medium' : 'normal'}
           className={stateClassName}
           truncate>
-          {config.label}
+          {stateLabel}
         </Typography>
       </View>
+    </>
+  );
+
+  if (isInteractive) {
+    return (
+      <PressableFeedback
+        accessible
+        accessibilityRole="button"
+        accessibilityState={{ selected: Boolean(isSelected) }}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
+        onPress={() => onPress(slot.startHour)}
+        className={`gap-1 rounded-xl border px-3 py-2.5 ${containerClassName}`}>
+        {content}
+      </PressableFeedback>
+    );
+  }
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={accessibilityLabel}
+      className={`gap-1 rounded-xl border px-3 py-2.5 ${containerClassName}`}>
+      {content}
     </View>
   );
 }

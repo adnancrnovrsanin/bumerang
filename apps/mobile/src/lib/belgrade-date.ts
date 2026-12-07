@@ -1,8 +1,10 @@
 import { formatHour, type TermFilterInput } from '@bumerang/backend/convex/lib/availability';
 import {
   belgradeDateOf,
+  belgradeDayStart,
   belgradeParts,
   formatBelgradeDate,
+  formatBelgradeTime,
   formatIsoBelgradeDate,
   parseIsoBelgradeDayStart,
   slotToMs,
@@ -70,4 +72,34 @@ export function formatShortMonth(month: number): string {
 /** Formats a term filter into e.g. `"7. 12. 2026. · 10:00–12:00"`. */
 export function formatTermSummary(term: TermFilterInput): string {
   return `${formatBelgradeDate(term.dayStartMs)} · ${formatHour(term.startHour)}–${formatHour(term.endHour)}`;
+}
+
+/** Formats a reservation timestamp span in Belgrade time, e.g. `"čet, 3. 12. 2026. · 10:00–13:00"`. */
+export function formatReservationTermRange(
+  reservedStartMs: number,
+  reservedEndMs: number,
+): string {
+  return `${formatSerbianDayLabel(belgradeDayStart(reservedStartMs))} · ${formatBelgradeTime(reservedStartMs)}–${formatBelgradeTime(reservedEndMs)}`;
+}
+
+/** Formats a Belgrade day start and integer hours, e.g. `"čet, 3. 12. 2026. · 10:00–13:00"`. */
+export function formatTermDayAndHours(
+  dayStartMs: number,
+  startHour: number,
+  endHour: number,
+): string {
+  return `${formatSerbianDayLabel(belgradeDayStart(dayStartMs))} · ${formatHour(startHour)}–${formatHour(endHour)}`;
+}
+
+/** Formats a Belgrade pickup window start time, e.g. `"od 09:00"`. */
+export function formatPickupWindowStart(pickupWindowStartMs: number): string {
+  return `od ${formatBelgradeTime(pickupWindowStartMs)}`;
+}
+
+/** Formats a Belgrade pickup window range, e.g. `"od 09:00 do 13:00"`. */
+export function formatPickupWindowRange(
+  pickupWindowStartMs: number,
+  reservedEndMs: number,
+): string {
+  return `od ${formatBelgradeTime(pickupWindowStartMs)} do ${formatBelgradeTime(reservedEndMs)}`;
 }

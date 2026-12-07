@@ -7,17 +7,24 @@ import { Button, Spinner } from 'heroui-native';
 export function SubmitButton({
   label,
   isPending,
+  isDisabled = false,
   onPress,
 }: {
   label: string;
   isPending: boolean;
+  isDisabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Button
       size="lg"
-      onPress={onPress}
-      accessibilityState={{ busy: isPending }}>
+      isDisabled={isDisabled}
+      onPress={() => {
+        if (!isDisabled) {
+          onPress();
+        }
+      }}
+      accessibilityState={{ busy: isPending, disabled: isDisabled }}>
       {isPending ? <Spinner size="sm" color="white" /> : null}
       <Button.Label>{label}</Button.Label>
     </Button>
