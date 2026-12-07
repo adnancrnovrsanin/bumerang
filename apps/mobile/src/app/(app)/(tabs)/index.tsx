@@ -1,18 +1,8 @@
-import { Typography } from 'heroui-native';
-import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { JSX } from 'react';
 
-export default function CatalogTabScreen() {
-  const insets = useSafeAreaInsets();
+import { CatalogScreen } from '@/features/catalog/catalog-screen';
 
-  return (
-    <View className="flex-1 bg-background px-5" style={{ paddingTop: insets.top + 20 }}>
-      <Typography type="h2" accessibilityRole="header">
-        Katalog
-      </Typography>
-      <Typography type="body" color="muted" className="mt-2">
-        Katalog opreme uskoro stiže ovde.
-      </Typography>
-    </View>
-  );
+/** M6 equipment catalog tab screen. */
+export default function CatalogTabScreen(): JSX.Element {
+  return <CatalogScreen />;
 }
