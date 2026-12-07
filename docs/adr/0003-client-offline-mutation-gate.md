@@ -2,13 +2,13 @@
 
 Status: accepted
 
-Every client mutation in `@bumerang/admin` is invoked through `useGuardedMutation` (`apps/admin/lib/connection-gate.ts`) instead of Convex's raw `useMutation`. Before calling Convex, the wrapper synchronously checks both `navigator.onLine` and `ConvexReactClient.connectionState().isWebSocketConnected`; if disconnected, it throws `OfflineMutationError` (`"Nema veze sa serverom. Akcija nije izvršena."`) without enqueueing the mutation, while `AdminShell` displays a persistent warning banner.
+Every client mutation in `@bumerang/admin` (`apps/admin/lib/connection-gate.ts`) and `@bumerang/mobile` (`apps/mobile/src/lib/connection-gate.ts`) is invoked through `useGuardedMutation` instead of Convex's raw `useMutation`, and mobile sign-in checks `isClientConnected` before calling `signIn`. Before calling Convex, the wrapper synchronously checks `ConvexReactClient.connectionState().isWebSocketConnected` (plus `navigator.onLine` on web, guarded by `Platform.OS === 'web'` in mobile); if disconnected, it throws `OfflineMutationError` (`"Nema veze sa serverom. Akcija nije izvršena."`) without enqueueing the mutation, while `AdminShell` (web admin) and `OfflineBanner` (mobile root layout) display a persistent warning banner.
 
 ## Considered options
 
-- **Rely on Convex's default offline mutation queue:** Rejected because requirement pretp. 47 prohibits silently queuing write operations while disconnected so administrators never trigger delayed state changes after connectivity returns.
+- **Rely on Convex's default offline mutation queue:** Rejected because requirement pretp. 47 prohibits silently queuing write operations while disconnected so users and administrators never trigger delayed state changes after connectivity returns.
 
 ## Consequences
 
-- New client mutations in `@bumerang/admin` (and future `@bumerang/mobile` screens) must use the guarded wrapper rather than calling `useMutation` directly.
+- New client mutations in `@bumerang/admin` and `@bumerang/mobile` must use `useGuardedMutation` rather than calling `useMutation` directly.
 - Forms preserve user input on `OfflineMutationError` and surface the exact Serbian message in an alert banner.
