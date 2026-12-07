@@ -41,4 +41,20 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# HeroUI Pro agent skills (licensed - do not commit)
+/.claude/skills/heroui-react-pro/
+/.cursor/skills/heroui-react-pro/
+/.opencode/skills/heroui-react-pro/
+/.agents/skills/heroui-react-pro/
+/.claude/skills/heroui-native-pro/
+/.cursor/skills/heroui-native-pro/
+/.opencode/skills/heroui-native-pro/
+/.agents/skills/heroui-native-pro/
+/.claude/skills/heroui-pro-design-taste/
+/.cursor/skills/heroui-pro-design-taste/
+/.opencode/skills/heroui-pro-design-taste/
+/.agents/skills/heroui-pro-design-taste/
+
+# Lucy working artifacts (specs, plans, runs, notes, gates)
 .lucy/

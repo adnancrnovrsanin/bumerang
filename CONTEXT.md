@@ -58,6 +58,14 @@ _Izbegavati_: Šalter, magacin, lokacija
 Jedinstvena stavka koja prolazi kroz životni ciklus od rezervacije do završetka kroz stanja Rezervisano, Aktivno, Završeno, Zatvoreno, Otkazano i Isteklo.
 _Izbegavati_: Narudžbina, pozajmica (kada se razdvaja od rezervacije)
 
+**Predstojeća rezervacija**:
+Iznajmljivanje u stanju Rezervisano čiji rezervisani kraj još nije prošao, uključujući rezervaciju čiji je termin u toku ali oprema još nije preuzeta; ulazi u ograničenje od najviše 5 rezervacija po korisniku.
+_Izbegavati_: Aktivna rezervacija, buduća rezervacija
+
+**Zamena primerka**:
+Atomsko prebacivanje predstojeće rezervacije sa primerka koji trenutno kasni kod drugog korisnika na slobodan dostupan primerak istog tipa u istom terminu, po ceni novog primerka u trenutku zamene i bez promene poziva na broj.
+_Izbegavati_: Nova rezervacija, prebukiranje
+
 **Termin**:
 Rezervisani vremenski raspon u celim satima unutar jednog radnog dana (ponedeljak do petak, poluotvoreni interval [08:00, 20:00) u zoni Europe/Belgrade), trajanja najmanje 1 sat, najviše 30 kalendarskih dana unapred.
 _Izbegavati_: Slot, period najma
