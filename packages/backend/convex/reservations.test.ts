@@ -200,7 +200,7 @@ async function setupFixture() {
     const overdueMicId = await insertEquipment(7, {
       name: "Sennheiser MKE 600",
       type: "microphone",
-      description: "Usmreni mikrofon za snimanje.",
+      description: "Usmereni mikrofon za snimanje.",
       pricePerHour: 200,
       status: "available",
     });

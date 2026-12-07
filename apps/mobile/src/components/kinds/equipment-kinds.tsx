@@ -156,12 +156,14 @@ export function DaySlotTile({
   slot,
   isHighlighted = false,
   isSelected = false,
+  isDisabled = false,
   onPress,
   accessibilityHint,
 }: {
   slot: DaySlot;
   isHighlighted?: boolean;
   isSelected?: boolean;
+  isDisabled?: boolean;
   onPress?: (startHour: number) => void;
   accessibilityHint?: string;
 }): JSX.Element {
@@ -222,11 +224,16 @@ export function DaySlotTile({
     return (
       <PressableFeedback
         accessible
+        isDisabled={isDisabled}
         accessibilityRole="button"
-        accessibilityState={{ selected: Boolean(isSelected) }}
+        accessibilityState={{ selected: Boolean(isSelected), disabled: isDisabled }}
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
-        onPress={() => onPress(slot.startHour)}
+        onPress={() => {
+          if (!isDisabled) {
+            onPress(slot.startHour);
+          }
+        }}
         className={`gap-1 rounded-xl border px-3 py-2.5 ${containerClassName}`}>
         {content}
       </PressableFeedback>

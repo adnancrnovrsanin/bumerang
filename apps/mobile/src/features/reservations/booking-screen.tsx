@@ -21,6 +21,7 @@ import {
 } from '@bumerang/backend/convex/lib/reservationRules';
 import { addCalendarDays, RESERVATION_HORIZON_DAYS } from '@bumerang/backend/convex/lib/time';
 import { zodResolver } from '@hookform/resolvers/zod';
+import type { DateValue } from '@internationalized/date';
 import { useQuery } from 'convex/react';
 import { router, Stack } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -38,7 +39,7 @@ import {
   useThemeColor,
 } from 'heroui-native';
 import { Calendar, EmptyState } from 'heroui-native-pro';
-import { Fragment, useMemo, useState, type JSX } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Controller, useForm, type Control, type FieldPath } from 'react-hook-form';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -302,7 +303,12 @@ export function BookingScreen({
   const createReservation = useGuardedMutation(api.reservations.create);
 
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitErrorState, setSubmitErrorState] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
+  const isSubmittingRef = useRef(false);
+  const isMountedRef = useRef(true);
 
   const { equipmentId, day, startHour, endHour } = rawParams;
   const scopeKey = `${equipmentId ?? ''}|${day ?? ''}:${startHour ?? ''}:${endHour ?? ''}`;
@@ -358,6 +364,22 @@ export function BookingScreen({
   const slots = isContextOk ? context.slots : EMPTY_SLOTS;
 
   const dayScopeKey = `${scopeKey}|${selectedDayStartMs}`;
+  const submitError =
+    submitErrorState !== null && submitErrorState.key === dayScopeKey
+      ? submitErrorState.message
+      : null;
+  const activeDayScopeRef = useRef(dayScopeKey);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeDayScopeRef.current = dayScopeKey;
+  }, [dayScopeKey]);
   const scopedManual =
     manualSelection !== null && manualSelection.key === dayScopeKey ? manualSelection : null;
   const transferredRange =
@@ -471,73 +493,116 @@ export function BookingScreen({
   const canSubmitForm = context.isWorkingDay && context.eligibilityBlock === null && hasAnyFreeSlot;
 
   const handleSelectDay = (nextDayStartMs: number) => {
-    if (nextDayStartMs === selectedDayStartMs) {
+    if (isSubmitting || isSubmittingRef.current || nextDayStartMs === selectedDayStartMs) {
       return;
     }
     setPickedSelection({ scopeKey, dayStartMs: nextDayStartMs });
     setManualSelection(null);
-    setSubmitError(null);
+    setSubmitErrorState(null);
     clearErrors();
   };
 
   const handlePressSlot = (tappedHour: number) => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
     const nextRange = computeNextSlotRange(effectiveRange, tappedHour, context.slots);
     setManualSelection({
       key: dayScopeKey,
       startHour: nextRange?.startHour ?? null,
       endHour: nextRange?.endHour ?? null,
     });
-    setSubmitError(null);
+    setSubmitErrorState(null);
     clearErrors();
   };
 
   const handleSelectStartHour = (nextStartHour: number) => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
     setManualSelection({
       key: dayScopeKey,
       startHour: nextStartHour,
       endHour: effectiveEndHour,
     });
-    setSubmitError(null);
+    setSubmitErrorState(null);
     clearErrors();
   };
 
   const handleSelectEndHour = (nextEndHour: number) => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
     setManualSelection({
       key: dayScopeKey,
       startHour: effectiveStartHour,
       endHour: nextEndHour,
     });
-    setSubmitError(null);
+    setSubmitErrorState(null);
     clearErrors();
   };
 
-  const onSubmit = handleSubmit(async (submittedValues) => {
-    if (submittedValues.startHour === null || submittedValues.endHour === null) {
+  const handleOpenCalendar = () => {
+    if (isSubmitting || isSubmittingRef.current) {
       return;
     }
+    setCalendarOpen(true);
+  };
 
-    setSubmitError(null);
+  const handleCalendarOpenChange = (open: boolean) => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
+    setCalendarOpen(open);
+  };
+
+  const handleConfirmCalendarDate = (nextDate: DateValue) => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
+    handleSelectDay(calendarDateToDayStartMs(nextDate));
+    setCalendarOpen(false);
+  };
+
+  const executeBooking = async (submittedValues: BookingFormValues): Promise<boolean> => {
+    if (submittedValues.startHour === null || submittedValues.endHour === null) {
+      return false;
+    }
+
+    const submittedDayScopeKey = dayScopeKey;
+    const submittedDayStartMs = selectedDayStartMs;
 
     let result;
     try {
       result = await createReservation({
         equipmentId: context.equipment._id,
-        dayStartMs: selectedDayStartMs,
+        dayStartMs: submittedDayStartMs,
         startHour: submittedValues.startHour,
         endHour: submittedValues.endHour,
       });
     } catch (error) {
-      if (isOfflineError(error)) {
-        setSubmitError(OFFLINE_ERROR_MESSAGE);
-      } else {
-        setSubmitError(
-          extractAppError(error)?.message ?? 'Rezervacija nije uspela. Pokušaj ponovo.',
-        );
+      if (!isMountedRef.current || activeDayScopeRef.current !== submittedDayScopeKey) {
+        return false;
       }
-      return;
+      if (isOfflineError(error)) {
+        setSubmitErrorState({ key: submittedDayScopeKey, message: OFFLINE_ERROR_MESSAGE });
+      } else {
+        setSubmitErrorState({
+          key: submittedDayScopeKey,
+          message: extractAppError(error)?.message ?? 'Rezervacija nije uspela. Pokušaj ponovo.',
+        });
+      }
+      return false;
+    }
+
+    if (!isMountedRef.current) {
+      return false;
     }
 
     if (result.status === 'error') {
+      if (activeDayScopeRef.current !== submittedDayScopeKey) {
+        return false;
+      }
       if (result.reason === 'invalid_term' && result.fieldErrors) {
         result.fieldErrors.forEach((err, index) => {
           setError(
@@ -547,20 +612,37 @@ export function BookingScreen({
           );
         });
       }
-      setSubmitError(result.message);
-      return;
+      setSubmitErrorState({ key: submittedDayScopeKey, message: result.message });
+      return false;
     }
 
     router.replace({
       pathname: '/rezervacija/potvrda/[id]',
       params: { id: result.rentalId },
     });
-  });
+    return true;
+  };
+
+  const runSubmit = async (): Promise<void> => {
+    if (isSubmitting || isSubmittingRef.current || !canSubmitForm) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setSubmitErrorState(null);
+    let didNavigate = false;
+    try {
+      await handleSubmit(async (submittedValues) => {
+        didNavigate = await executeBooking(submittedValues);
+      })();
+    } finally {
+      if (!didNavigate) {
+        isSubmittingRef.current = false;
+      }
+    }
+  };
 
   const submitForm = () => {
-    if (!isSubmitting && canSubmitForm) {
-      void onSubmit();
-    }
+    void runSubmit();
   };
 
   return (
@@ -615,7 +697,11 @@ export function BookingScreen({
         <View className="gap-3">
           <View className="flex-row items-center justify-between gap-3">
             <Typography.Heading type="h4">Dan</Typography.Heading>
-            <Button variant="outline" size="sm" onPress={() => setCalendarOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              isDisabled={isSubmitting}
+              onPress={handleOpenCalendar}>
               <Button.Label>Kalendar</Button.Label>
             </Button>
           </View>
@@ -623,6 +709,7 @@ export function BookingScreen({
           <DayHorizonStrip
             days={horizonDays}
             selectedDayStartMs={selectedDayStartMs}
+            isDisabled={isSubmitting}
             onSelectDay={handleSelectDay}
           />
 
@@ -670,6 +757,7 @@ export function BookingScreen({
                           slot.startHour >= effectiveRange.startHour &&
                           slot.startHour < effectiveRange.endHour
                         }
+                        isDisabled={isSubmitting}
                         onPress={handlePressSlot}
                         accessibilityHint="Bira ili proširuje opseg sati za rezervaciju"
                       />
@@ -774,13 +862,13 @@ export function BookingScreen({
         />
       </View>
 
-      <Dialog isOpen={calendarOpen} onOpenChange={setCalendarOpen}>
+      <Dialog isOpen={calendarOpen && !isSubmitting} onOpenChange={handleCalendarOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay />
+          <Dialog.Overlay isCloseOnPress={!isSubmitting} />
           <Dialog.Content className="w-full max-w-md self-center" isSwipeable={false}>
             <View className="mb-3 flex-row items-center justify-between gap-3">
               <Dialog.Title>Izaberi dan</Dialog.Title>
-              <Dialog.Close aria-label="Zatvori kalendar" />
+              <Dialog.Close isDisabled={isSubmitting} aria-label="Zatvori kalendar" />
             </View>
             <Calendar
               value={selectedCalendarDate}
@@ -788,11 +876,9 @@ export function BookingScreen({
               maxValue={maxCalendarDate}
               locale="sr-Latn-RS"
               firstDayOfWeek="mon"
+              isDisabled={isSubmitting}
               accessibilityLabel="Kalendar dostupnosti za narednih 30 dana"
-              onChange={(nextDate) => {
-                handleSelectDay(calendarDateToDayStartMs(nextDate));
-                setCalendarOpen(false);
-              }}>
+              onChange={handleConfirmCalendarDate}>
               <Calendar.Header>
                 <Calendar.Heading />
                 <Calendar.NavButton slot="previous" accessibilityLabel="Prethodni mesec" />

@@ -876,27 +876,23 @@ export const swapEquipment = mutation({
       };
     }
 
-    const isPredecessorLate = await hasOtherUserOverdueActiveRental(
-      ctx,
-      rental.equipmentId,
-      user._id,
-      now,
-    );
+    const [currentEquipment, isPredecessorLate] = await Promise.all([
+      ctx.db.get("equipment", rental.equipmentId),
+      hasOtherUserOverdueActiveRental(ctx, rental.equipmentId, user._id, now),
+    ]);
+    if (currentEquipment === null) {
+      return {
+        status: "error" as const,
+        reason: "not_found" as const,
+        message: "Rezervacija nije pronađena.",
+      };
+    }
     if (!isPredecessorLate) {
       return {
         status: "error" as const,
         reason: "not_overdue" as const,
         message:
           "Oprema je u međuvremenu vraćena. Možeš da zadržiš postojeću rezervaciju.",
-      };
-    }
-
-    const currentEquipment = await ctx.db.get("equipment", rental.equipmentId);
-    if (currentEquipment === null) {
-      return {
-        status: "error" as const,
-        reason: "not_found" as const,
-        message: "Rezervacija nije pronađena.",
       };
     }
 

@@ -18,10 +18,12 @@ type PillRect = { x: number; width: number };
 export function DayHorizonStrip({
   days,
   selectedDayStartMs,
+  isDisabled = false,
   onSelectDay,
 }: {
   days: readonly HorizonDay[];
   selectedDayStartMs: number;
+  isDisabled?: boolean;
   onSelectDay: (dayStartMs: number) => void;
 }): JSX.Element {
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -94,10 +96,15 @@ export function DayHorizonStrip({
           <View key={day.dayStartMs} onLayout={(event) => handlePillLayout(day.dayStartMs, event)}>
             <PressableFeedback
               accessible
+              isDisabled={isDisabled}
               accessibilityRole="button"
-              accessibilityState={{ selected }}
+              accessibilityState={{ selected, disabled: isDisabled }}
               accessibilityLabel={accessibilityLabel}
-              onPress={() => onSelectDay(day.dayStartMs)}
+              onPress={() => {
+                if (!isDisabled) {
+                  onSelectDay(day.dayStartMs);
+                }
+              }}
               className={`min-w-[60px] items-center justify-center gap-0.5 rounded-xl border px-2.5 py-2 ${containerClassName}`}>
               <Typography
                 type="body-xs"

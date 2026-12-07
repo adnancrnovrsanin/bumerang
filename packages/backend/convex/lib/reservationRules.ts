@@ -164,7 +164,8 @@ export function evaluateBookingEligibility(params: {
   }
 
   const todayStart = belgradeDayStart(params.todayStartMs);
-  let oldestUnpaid: (UnpaidEligibilityRental & { actualEnd: number }) | null = null;
+  let oldestUnpaid: UnpaidEligibilityRental | null = null;
+  let oldestUnpaidAt = Infinity;
 
   for (const rental of params.unpaidRentals) {
     if (
@@ -181,8 +182,9 @@ export function evaluateBookingEligibility(params: {
     if (todayStart < blockStartDay) {
       continue;
     }
-    if (oldestUnpaid === null || rental.actualEnd < oldestUnpaid.actualEnd) {
-      oldestUnpaid = { ...rental, actualEnd: rental.actualEnd };
+    if (oldestUnpaid === null || rental.actualEnd < oldestUnpaidAt) {
+      oldestUnpaid = rental;
+      oldestUnpaidAt = rental.actualEnd;
     }
   }
 

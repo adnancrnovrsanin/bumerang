@@ -21,7 +21,7 @@ import {
   useToast,
 } from 'heroui-native';
 import { EmptyState, RadioButtonGroup } from 'heroui-native-pro';
-import { useId, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -159,124 +159,21 @@ function SwapStatusEmptyView({
   );
 }
 
-function SwapReadyView({
+function SwapScreenShell({
   reservation,
-  candidates,
+  bottomInset,
+  primaryFooterAction,
+  isKeepDisabled,
+  children,
 }: {
   reservation: SwapReservation;
-  candidates: readonly SwapCandidate[];
+  bottomInset: number;
+  primaryFooterAction: ReactNode;
+  isKeepDisabled: boolean;
+  children: ReactNode;
 }): JSX.Element {
-  const insets = useSafeAreaInsets();
-  const mutedColor = useThemeColor('muted');
-  const { toast } = useToast();
-  const swapEquipment = useGuardedMutation(api.reservations.swapEquipment);
-
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const isSubmittingRef = useRef(false);
-
-  const fieldId = useId();
-  const headingId = `${fieldId}-heading`;
-  const noteId = `${fieldId}-note`;
-  const errorId = `${fieldId}-error`;
-
-  const schema = useMemo(() => createSwapSchema(candidates), [candidates]);
-
-  const {
-    control,
-    handleSubmit,
-    setError,
-    setValue,
-    formState: { isSubmitting },
-  } = useForm<SwapFormValues>({
-    resolver: zodResolver(schema),
-    mode: 'onSubmit',
-    reValidateMode: 'onChange',
-    defaultValues: {
-      targetEquipmentId: '',
-    },
-  });
-
-  const hasCandidates = candidates.length > 0;
-
-  const clearTargetSelection = () => {
-    setValue('targetEquipmentId', '', {
-      shouldDirty: false,
-      shouldTouch: false,
-      shouldValidate: false,
-    });
-  };
-
-  const executeSwap = async (submittedValues: SwapFormValues): Promise<boolean> => {
-    const targetStillAvailable = candidates.some(
-      (candidate) => candidate.equipmentId === submittedValues.targetEquipmentId,
-    );
-    if (!targetStillAvailable) {
-      clearTargetSelection();
-      setError('targetEquipmentId', { message: MISSING_CANDIDATE_MESSAGE }, { shouldFocus: true });
-      return false;
-    }
-
-    try {
-      const result = await swapEquipment({
-        rentalId: reservation.rentalId,
-        targetEquipmentId: submittedValues.targetEquipmentId,
-      });
-
-      if (result.status === 'error') {
-        if (result.reason === 'candidate_unavailable') {
-          clearTargetSelection();
-        }
-        setSubmitError(result.message);
-        return false;
-      }
-
-      toast.show({
-        variant: 'success',
-        label: 'Primerak je zamenjen.',
-      });
-      router.dismissTo({
-        pathname: '/rezervacije/[id]',
-        params: { id: reservation.rentalId },
-      });
-      return true;
-    } catch (error) {
-      if (isOfflineError(error)) {
-        setSubmitError(OFFLINE_ERROR_MESSAGE);
-      } else {
-        setSubmitError(
-          extractAppError(error)?.message ?? 'Zamena primerka nije uspela. Pokušaj ponovo.',
-        );
-      }
-      return false;
-    }
-  };
-
-  const runSubmit = async (): Promise<void> => {
-    if (isSubmitting || isSubmittingRef.current) {
-      return;
-    }
-    isSubmittingRef.current = true;
-    setSubmitError(null);
-    let didSucceed = false;
-    try {
-      await handleSubmit(async (submittedValues) => {
-        didSucceed = await executeSwap(submittedValues);
-      })();
-    } finally {
-      if (!didSucceed) {
-        isSubmittingRef.current = false;
-      }
-    }
-  };
-
-  const submitForm = () => {
-    void runSubmit();
-  };
-
   return (
-    <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: 'Zamena primerka' }} />
+    <>
       <ScrollView
         className="flex-1"
         contentContainerClassName="gap-4 px-4 pt-4 pb-6"
@@ -305,125 +202,17 @@ function SwapReadyView({
           </Card.Body>
         </Card>
 
-        {!hasCandidates ? (
-          <EmptyState className="rounded-2xl border border-dashed border-border py-6">
-            <EmptyState.Header>
-              <EmptyState.Media variant="icon">
-                <SymbolView
-                  name={{
-                    ios: 'arrow.triangle.2.circlepath',
-                    android: 'swap_horiz',
-                    web: 'swap_horiz',
-                  }}
-                  size={20}
-                  tintColor={mutedColor}
-                />
-              </EmptyState.Media>
-              <EmptyState.Title>Nema slobodnih zamenskih primeraka</EmptyState.Title>
-              <EmptyState.Description>
-                Trenutno nijedan drugi primerak istog tipa nije slobodan za tvoj termin. Možeš da
-                sačekaš ili da otkažeš rezervaciju.
-              </EmptyState.Description>
-            </EmptyState.Header>
-          </EmptyState>
-        ) : (
-          <View className="gap-3">
-            <Typography.Heading type="h4" nativeID={headingId}>
-              {EQUIPMENT_TYPE_AVAILABLE_HEADINGS[reservation.equipmentType]}
-            </Typography.Heading>
-
-            {submitError !== null ? (
-              <Alert status="danger">
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>{submitError}</Alert.Title>
-                </Alert.Content>
-              </Alert>
-            ) : null}
-
-            <Controller
-              control={control}
-              name="targetEquipmentId"
-              render={({ field, fieldState }) => {
-                const hasValidSelection = candidates.some(
-                  (candidate) => candidate.equipmentId === field.value,
-                );
-                const effectiveValue = hasValidSelection ? field.value : undefined;
-                const ariaDescribedBy = fieldState.invalid ? `${errorId} ${noteId}` : noteId;
-
-                return (
-                  <View className="gap-2">
-                    <RadioButtonGroup
-                      variant="secondary"
-                      value={effectiveValue}
-                      isInvalid={fieldState.invalid}
-                      isDisabled={isSubmitting}
-                      aria-labelledby={headingId}
-                      aria-describedby={ariaDescribedBy}
-                      onValueChange={(nextValue: string) => {
-                        field.onChange(nextValue);
-                        field.onBlur();
-                        setSubmitError(null);
-                      }}>
-                      {candidates.map((candidate, index) => (
-                        <RadioButtonGroup.Item
-                          key={candidate.equipmentId}
-                          ref={index === 0 ? field.ref : undefined}
-                          value={candidate.equipmentId}
-                          onBlur={field.onBlur}
-                          accessibilityLabel={formatCandidateAccessibilityLabel(candidate)}>
-                          <EquipmentPhoto
-                            photoUrl={candidate.photoUrl}
-                            type={candidate.type}
-                            aspectClassName="h-12 w-12 shrink-0"
-                            iconSize={20}
-                            accessibilityLabel={
-                              candidate.photoUrl ? candidate.name : 'Fotografija nije dostupna'
-                            }
-                          />
-                          <RadioButtonGroup.ItemContent className="min-w-0 gap-0.5">
-                            <Label>{candidate.name}</Label>
-                            <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                              <Description className="tabular-nums">
-                                {`${formatDinars(candidate.pricePerHour)}/h · procena ${formatDinars(candidate.newEstimatedAmount)}`}
-                              </Description>
-                              <PriceDeltaLabel delta={candidate.priceDelta} />
-                            </View>
-                          </RadioButtonGroup.ItemContent>
-                          <Radio />
-                        </RadioButtonGroup.Item>
-                      ))}
-                    </RadioButtonGroup>
-
-                    <FieldError nativeID={errorId} isInvalid={fieldState.invalid}>
-                      {fieldState.error?.message}
-                    </FieldError>
-
-                    <Typography type="body-sm" color="muted" nativeID={noteId}>
-                      Važi cena izabranog primerka u trenutku zamene.
-                    </Typography>
-                  </View>
-                );
-              }}
-            />
-          </View>
-        )}
+        {children}
       </ScrollView>
 
       <View
         className="gap-2.5 border-t border-border bg-surface px-4 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-        {hasCandidates ? (
-          <SubmitButton label="Potvrdi zamenu" isPending={isSubmitting} onPress={submitForm} />
-        ) : (
-          <Button size="lg" variant="danger-soft" onPress={() => setCancelOpen(true)}>
-            <Button.Label>Otkaži rezervaciju</Button.Label>
-          </Button>
-        )}
+        style={{ paddingBottom: Math.max(bottomInset, 16) }}>
+        {primaryFooterAction}
         <Button
           size="lg"
           variant="outline"
-          isDisabled={isSubmitting}
+          isDisabled={isKeepDisabled}
           onPress={() =>
             router.dismissTo({
               pathname: '/rezervacije/[id]',
@@ -433,6 +222,321 @@ function SwapReadyView({
           <Button.Label>Zadrži postojeću</Button.Label>
         </Button>
       </View>
+    </>
+  );
+}
+
+function SwapEmptyCandidatesView({
+  reservation,
+  bottomInset,
+  mutedColor,
+  onOpenCancel,
+}: {
+  reservation: SwapReservation;
+  bottomInset: number;
+  mutedColor: string;
+  onOpenCancel: () => void;
+}): JSX.Element {
+  return (
+    <SwapScreenShell
+      reservation={reservation}
+      bottomInset={bottomInset}
+      isKeepDisabled={false}
+      primaryFooterAction={
+        <Button size="lg" variant="danger-soft" onPress={onOpenCancel}>
+          <Button.Label>Otkaži rezervaciju</Button.Label>
+        </Button>
+      }>
+      <EmptyState className="rounded-2xl border border-dashed border-border py-6">
+        <EmptyState.Header>
+          <EmptyState.Media variant="icon">
+            <SymbolView
+              name={{
+                ios: 'arrow.triangle.2.circlepath',
+                android: 'swap_horiz',
+                web: 'swap_horiz',
+              }}
+              size={20}
+              tintColor={mutedColor}
+            />
+          </EmptyState.Media>
+          <EmptyState.Title>Nema slobodnih zamenskih primeraka</EmptyState.Title>
+          <EmptyState.Description>
+            Trenutno nijedan drugi primerak istog tipa nije slobodan za tvoj termin. Možeš da
+            sačekaš ili da otkažeš rezervaciju.
+          </EmptyState.Description>
+        </EmptyState.Header>
+      </EmptyState>
+    </SwapScreenShell>
+  );
+}
+
+function SwapCandidatesForm({
+  reservation,
+  candidates,
+  bottomInset,
+}: {
+  reservation: SwapReservation;
+  candidates: readonly SwapCandidate[];
+  bottomInset: number;
+}): JSX.Element {
+  const { toast } = useToast();
+  const swapEquipment = useGuardedMutation(api.reservations.swapEquipment);
+
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  const fieldId = useId();
+  const headingId = `${fieldId}-heading`;
+  const noteId = `${fieldId}-note`;
+  const errorId = `${fieldId}-error`;
+
+  const schema = useMemo(() => createSwapSchema(candidates), [candidates]);
+
+  const {
+    control,
+    getValues,
+    handleSubmit,
+    setError,
+    setValue,
+    formState: { isSubmitting },
+  } = useForm<SwapFormValues>({
+    resolver: zodResolver(schema),
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      targetEquipmentId: '',
+    },
+  });
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const clearTargetSelection = useCallback(() => {
+    setValue('targetEquipmentId', '', {
+      shouldDirty: false,
+      shouldTouch: false,
+      shouldValidate: false,
+    });
+  }, [setValue]);
+
+  const clearStaleTargetSelection = useCallback(() => {
+    const currentTargetId = getValues('targetEquipmentId');
+    if (
+      currentTargetId !== '' &&
+      !candidates.some((candidate) => candidate.equipmentId === currentTargetId)
+    ) {
+      clearTargetSelection();
+    }
+  }, [candidates, clearTargetSelection, getValues]);
+
+  useEffect(() => {
+    clearStaleTargetSelection();
+  }, [clearStaleTargetSelection]);
+
+  const executeSwap = async (submittedValues: SwapFormValues): Promise<boolean> => {
+    const targetStillAvailable = candidates.some(
+      (candidate) => candidate.equipmentId === submittedValues.targetEquipmentId,
+    );
+    if (!targetStillAvailable) {
+      clearTargetSelection();
+      setError('targetEquipmentId', { message: MISSING_CANDIDATE_MESSAGE }, { shouldFocus: true });
+      return false;
+    }
+
+    try {
+      const result = await swapEquipment({
+        rentalId: reservation.rentalId,
+        targetEquipmentId: submittedValues.targetEquipmentId,
+      });
+
+      if (!isMountedRef.current) {
+        return false;
+      }
+
+      if (result.status === 'error') {
+        if (result.reason === 'candidate_unavailable') {
+          clearTargetSelection();
+        }
+        setSubmitError(result.message);
+        return false;
+      }
+
+      toast.show({
+        variant: 'success',
+        label: 'Primerak je zamenjen.',
+      });
+      router.dismissTo({
+        pathname: '/rezervacije/[id]',
+        params: { id: reservation.rentalId },
+      });
+      return true;
+    } catch (error) {
+      if (!isMountedRef.current) {
+        return false;
+      }
+      if (isOfflineError(error)) {
+        setSubmitError(OFFLINE_ERROR_MESSAGE);
+      } else {
+        setSubmitError(
+          extractAppError(error)?.message ?? 'Zamena primerka nije uspela. Pokušaj ponovo.',
+        );
+      }
+      return false;
+    }
+  };
+
+  const runSubmit = async (): Promise<void> => {
+    if (isSubmitting || isSubmittingRef.current) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setSubmitError(null);
+    clearStaleTargetSelection();
+
+    let didSucceed = false;
+    try {
+      await handleSubmit(async (submittedValues) => {
+        didSucceed = await executeSwap(submittedValues);
+      })();
+    } finally {
+      if (!didSucceed) {
+        isSubmittingRef.current = false;
+      }
+    }
+  };
+
+  const submitForm = () => {
+    void runSubmit();
+  };
+
+  return (
+    <SwapScreenShell
+      reservation={reservation}
+      bottomInset={bottomInset}
+      isKeepDisabled={isSubmitting}
+      primaryFooterAction={
+        <SubmitButton label="Potvrdi zamenu" isPending={isSubmitting} onPress={submitForm} />
+      }>
+      <View className="gap-3">
+        <Typography.Heading type="h4" nativeID={headingId}>
+          {EQUIPMENT_TYPE_AVAILABLE_HEADINGS[reservation.equipmentType]}
+        </Typography.Heading>
+
+        {submitError !== null ? (
+          <Alert status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>{submitError}</Alert.Title>
+            </Alert.Content>
+          </Alert>
+        ) : null}
+
+        <Controller
+          control={control}
+          name="targetEquipmentId"
+          render={({ field, fieldState }) => {
+            const hasValidSelection = candidates.some(
+              (candidate) => candidate.equipmentId === field.value,
+            );
+            const effectiveValue = hasValidSelection ? field.value : undefined;
+            const ariaDescribedBy = fieldState.invalid ? `${errorId} ${noteId}` : noteId;
+
+            return (
+              <View className="gap-2">
+                <RadioButtonGroup
+                  variant="secondary"
+                  value={effectiveValue}
+                  isInvalid={fieldState.invalid}
+                  isDisabled={isSubmitting}
+                  aria-labelledby={headingId}
+                  aria-describedby={ariaDescribedBy}
+                  onValueChange={(nextValue: string) => {
+                    field.onChange(nextValue);
+                    field.onBlur();
+                    setSubmitError(null);
+                  }}>
+                  {candidates.map((candidate, index) => (
+                    <RadioButtonGroup.Item
+                      key={candidate.equipmentId}
+                      ref={index === 0 ? field.ref : undefined}
+                      value={candidate.equipmentId}
+                      onBlur={field.onBlur}
+                      accessibilityLabel={formatCandidateAccessibilityLabel(candidate)}>
+                      <EquipmentPhoto
+                        photoUrl={candidate.photoUrl}
+                        type={candidate.type}
+                        aspectClassName="h-12 w-12 shrink-0"
+                        iconSize={20}
+                        accessibilityLabel={
+                          candidate.photoUrl ? candidate.name : 'Fotografija nije dostupna'
+                        }
+                      />
+                      <RadioButtonGroup.ItemContent className="min-w-0 gap-0.5">
+                        <Label>{candidate.name}</Label>
+                        <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <Description className="tabular-nums">
+                            {`${formatDinars(candidate.pricePerHour)}/h · procena ${formatDinars(candidate.newEstimatedAmount)}`}
+                          </Description>
+                          <PriceDeltaLabel delta={candidate.priceDelta} />
+                        </View>
+                      </RadioButtonGroup.ItemContent>
+                      <Radio />
+                    </RadioButtonGroup.Item>
+                  ))}
+                </RadioButtonGroup>
+
+                <FieldError nativeID={errorId} isInvalid={fieldState.invalid}>
+                  {fieldState.error?.message}
+                </FieldError>
+
+                <Typography type="body-sm" color="muted" nativeID={noteId}>
+                  Važi cena izabranog primerka u trenutku zamene.
+                </Typography>
+              </View>
+            );
+          }}
+        />
+      </View>
+    </SwapScreenShell>
+  );
+}
+
+function SwapReadyView({
+  reservation,
+  candidates,
+}: {
+  reservation: SwapReservation;
+  candidates: readonly SwapCandidate[];
+}): JSX.Element {
+  const insets = useSafeAreaInsets();
+  const mutedColor = useThemeColor('muted');
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  return (
+    <View className="flex-1 bg-background">
+      <Stack.Screen options={{ title: 'Zamena primerka' }} />
+
+      {candidates.length > 0 ? (
+        <SwapCandidatesForm
+          key={reservation.rentalId}
+          reservation={reservation}
+          candidates={candidates}
+          bottomInset={insets.bottom}
+        />
+      ) : (
+        <SwapEmptyCandidatesView
+          reservation={reservation}
+          bottomInset={insets.bottom}
+          mutedColor={mutedColor}
+          onOpenCancel={() => setCancelOpen(true)}
+        />
+      )}
 
       <CancelReservationDialog
         target={
