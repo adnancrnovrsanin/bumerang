@@ -19,7 +19,7 @@ import {
 } from 'heroui-native';
 import { Calendar, DatePicker } from 'heroui-native-pro';
 import { Fragment, useMemo, type JSX } from 'react';
-import { Controller, useForm, type Control } from 'react-hook-form';
+import { Controller, useForm, type Control, type FieldPath } from 'react-hook-form';
 import { ScrollView, View } from 'react-native';
 
 import { useCatalogFilter } from '@/features/catalog/filter-context';
@@ -48,6 +48,7 @@ type HourSelectFieldProps = {
   placeholder: string;
   hours: readonly number[];
   nativeIdPrefix: string;
+  deps?: FieldPath<TermFilterInput>[];
 };
 
 function HourSelectField({
@@ -58,6 +59,7 @@ function HourSelectField({
   placeholder,
   hours,
   nativeIdPrefix,
+  deps,
 }: HourSelectFieldProps): JSX.Element {
   const labelId = `${nativeIdPrefix}-label`;
   const errorId = `${nativeIdPrefix}-error`;
@@ -66,6 +68,7 @@ function HourSelectField({
     <Controller
       control={control}
       name={name}
+      rules={deps ? { deps } : undefined}
       render={({ field, fieldState }) => (
         <View className="gap-1.5">
           <Label nativeID={labelId} isRequired isInvalid={fieldState.invalid}>
@@ -90,7 +93,11 @@ function HourSelectField({
             <Select.Trigger
               ref={field.ref}
               onBlur={field.onBlur}
-              className={fieldState.invalid ? 'border-danger' : undefined}
+              className={
+                fieldState.invalid
+                  ? 'border-[1.5px] border-danger'
+                  : 'border-[1.5px] border-transparent'
+              }
               aria-labelledby={labelId}
               aria-describedby={fieldState.invalid ? errorId : undefined}>
               <Select.Value className="tabular-nums" placeholder={placeholder} />
@@ -171,6 +178,7 @@ export function TermFilterForm(): JSX.Element {
       <Controller
         control={control}
         name="dayStartMs"
+        rules={{ deps: ['startHour', 'endHour'] }}
         render={({ field, fieldState }) => (
           <DatePicker
             isRequired
@@ -243,6 +251,7 @@ export function TermFilterForm(): JSX.Element {
         placeholder="Izaberi početni sat"
         hours={TERM_START_HOURS}
         nativeIdPrefix="term-start-hour"
+        deps={['endHour']}
       />
 
       <HourSelectField
