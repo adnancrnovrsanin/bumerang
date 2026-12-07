@@ -9,12 +9,14 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as catalog from "../catalog.js";
 import type * as counters from "../counters.js";
 import type * as dashboard from "../dashboard.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_availability from "../lib/availability.js";
 import type * as lib_convexErrors from "../lib/convexErrors.js";
 import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
@@ -37,12 +39,14 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  catalog: typeof catalog;
   counters: typeof counters;
   dashboard: typeof dashboard;
   equipment: typeof equipment;
   files: typeof files;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
+  "lib/availability": typeof lib_availability;
   "lib/convexErrors": typeof lib_convexErrors;
   "lib/counters": typeof lib_counters;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
