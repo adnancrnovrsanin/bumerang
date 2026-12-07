@@ -1,11 +1,8 @@
-import { ComingSoonTab } from '@/components/coming-soon-tab';
+import type { JSX } from 'react';
 
-export default function ReservationsTabScreen() {
-  return (
-    <ComingSoonTab
-      title="Moje rezervacije"
-      description="Ovde ćeš uskoro pratiti svoje rezervacije opreme, menjati primerke kad prethodnik kasni i potvrđivati preuzimanje."
-      icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
-    />
-  );
+import { ReservationsListScreen } from '@/features/reservations/reservations-list-screen';
+
+/** M9 upcoming reservations tab screen. */
+export default function ReservationsTabScreen(): JSX.Element {
+  return <ReservationsListScreen />;
 }
