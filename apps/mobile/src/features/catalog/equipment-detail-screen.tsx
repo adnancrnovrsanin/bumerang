@@ -57,7 +57,8 @@ function DetailLoadingView({ bottomInset }: { bottomInset: number }): JSX.Elemen
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="px-4 pt-4"
-      contentContainerStyle={{ paddingBottom: bottomInset + 32 }}>
+      contentContainerStyle={{ paddingBottom: bottomInset + 32 }}
+      contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: 'Detalji opreme' }} />
       <View
         accessible
@@ -259,7 +260,8 @@ export function EquipmentDetailScreen({
       <Stack.Screen options={{ title: detail.equipment.name }} />
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-5 px-4 pt-4 pb-6">
+        contentContainerClassName="gap-5 px-4 pt-4 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <EquipmentPhoto
           photoUrl={detail.equipment.photoUrl}
           type={detail.equipment.type}

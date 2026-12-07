@@ -25,7 +25,10 @@ function ConfirmationLoadingView({ bottomInset }: { bottomInset: number }): JSX.
           gestureEnabled: false,
         }}
       />
-      <ScrollView className="flex-1" contentContainerClassName="px-4 pt-6 pb-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pt-6 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <View
           accessible
           accessibilityState={{ busy: true }}
@@ -155,7 +158,10 @@ export function BookingConfirmationScreen({ rentalId }: { rentalId: string }): J
           gestureEnabled: false,
         }}
       />
-      <ScrollView className="flex-1" contentContainerClassName="gap-6 px-4 pt-6 pb-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="gap-6 px-4 pt-6 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <View className="items-center gap-3 pt-2">
           <View className="h-16 w-16 items-center justify-center rounded-full bg-success-soft">
             <SymbolView

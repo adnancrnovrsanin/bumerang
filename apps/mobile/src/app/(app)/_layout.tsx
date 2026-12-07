@@ -9,8 +9,11 @@ export const unstable_settings = {
 export default function AppLayout() {
   return (
     <CatalogFilterProvider>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack
+        screenOptions={{
+          headerBackButtonDisplayMode: 'minimal',
+        }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Nazad' }} />
         <Stack.Screen name="oprema/[id]" options={{ title: 'Detalji opreme' }} />
         <Stack.Screen
           name="filter-termina"

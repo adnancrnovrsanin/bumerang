@@ -86,7 +86,10 @@ function BookingLoadingView({ bottomInset }: { bottomInset: number }): JSX.Eleme
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: 'Rezervacija' }} />
-      <ScrollView className="flex-1" contentContainerClassName="px-4 pt-4 pb-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pt-4 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <View
           accessible
           accessibilityState={{ busy: true }}
@@ -651,7 +654,8 @@ export function BookingScreen({
       <ScrollView
         className="flex-1"
         contentContainerClassName="gap-5 px-4 pt-4 pb-6"
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic">
         <Card>
           <Card.Body className="flex-row items-center gap-3.5">
             <EquipmentPhoto

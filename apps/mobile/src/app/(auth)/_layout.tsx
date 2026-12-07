@@ -6,7 +6,10 @@ export const unstable_settings = {
 
 export default function AuthLayout() {
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerBackButtonDisplayMode: 'minimal',
+      }}>
       <Stack.Screen name="prijava" options={{ title: 'Prijava' }} />
       <Stack.Screen name="registracija" options={{ title: 'Registracija' }} />
     </Stack>

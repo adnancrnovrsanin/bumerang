@@ -61,7 +61,10 @@ function DetailLoadingView({ bottomInset }: { bottomInset: number }): JSX.Elemen
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: 'Detalj rezervacije' }} />
-      <ScrollView className="flex-1" contentContainerClassName="px-4 pt-4 pb-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pt-4 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <View
           accessible
           accessibilityState={{ busy: true }}
@@ -196,7 +199,10 @@ export function ReservationDetailScreen({ rentalId }: { rentalId: string }): JSX
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: reservation.equipmentName }} />
-      <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 pt-4 pb-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="gap-4 px-4 pt-4 pb-6"
+        contentInsetAdjustmentBehavior="automatic">
         <Card>
           <Card.Body className="gap-3.5">
             <View className="flex-row items-start gap-3.5">
