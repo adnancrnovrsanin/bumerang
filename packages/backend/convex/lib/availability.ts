@@ -125,13 +125,14 @@ export function validateTermFilter(
 ): TermValidationError[] {
   const errors: TermValidationError[] = [];
   const dayInHorizon = isBelgradeDayStartInHorizon(term.dayStartMs, todayStartMs);
+  const dayValid = dayInHorizon && isWorkingDay(term.dayStartMs);
 
   if (!dayInHorizon) {
     errors.push({
       field: "day",
       message: "Dan mora biti od danas do najviše 30 dana unapred.",
     });
-  } else if (!isWorkingDay(term.dayStartMs)) {
+  } else if (!dayValid) {
     errors.push({
       field: "day",
       message: "Subota i nedelja su neradni dani. Izaberi radni dan.",
@@ -148,7 +149,7 @@ export function validateTermFilter(
       field: "startHour",
       message: "Početni sat mora biti ceo sat između 08:00 i 19:00.",
     });
-  } else if (dayInHorizon) {
+  } else if (dayValid) {
     const termStartMs = slotToMs(belgradeDateOf(term.dayStartMs), term.startHour, 0);
     if (termStartMs <= belgradeHourStart(currentHourStartMs)) {
       errors.push({

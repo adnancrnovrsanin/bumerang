@@ -84,6 +84,15 @@ describe("availability", () => {
       validateTermFilter({ dayStartMs: sat, startHour: 10, endHour: 12 }, today, hour10),
     ).toEqual([{ field: "day", message: "Subota i nedelja su neradni dani. Izaberi radni dan." }]);
 
+    // Weekend today with a past or current hour reports only the weekend day error, not future-start
+    const satHour10 = belgradeHourStart(slotToMs(SAT, 10, 0));
+    expect(
+      validateTermFilter({ dayStartMs: sat, startHour: 9, endHour: 12 }, sat, satHour10),
+    ).toEqual([{ field: "day", message: "Subota i nedelja su neradni dani. Izaberi radni dan." }]);
+    expect(
+      validateTermFilter({ dayStartMs: sat, startHour: 10, endHour: 12 }, sat, satHour10),
+    ).toEqual([{ field: "day", message: "Subota i nedelja su neradni dani. Izaberi radni dan." }]);
+
     expect(
       validateTermFilter({ dayStartMs: addCalendarDays(today, -1), startHour: 10, endHour: 12 }, today, hour10),
     ).toContainEqual({ field: "day", message: "Dan mora biti od danas do najviše 30 dana unapred." });

@@ -88,7 +88,7 @@ export function FormTextField<T extends FieldValues>({
                   autoCapitalize="none"
                   autoCorrect={false}
                   aria-labelledby={labelId}
-                  accessibilityHint={hintText}
+                  accessibilityHint={hintText ?? inputProps.accessibilityHint}
                 />
                 <InputGroup.Suffix>
                   <Button
@@ -109,7 +109,7 @@ export function FormTextField<T extends FieldValues>({
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}
                 aria-labelledby={labelId}
-                accessibilityHint={hintText}
+                accessibilityHint={hintText ?? inputProps.accessibilityHint}
               />
             )}
             {description ? <Description nativeID={descId}>{description}</Description> : null}

@@ -200,14 +200,18 @@ export function CatalogScreen(): JSX.Element {
       </ScrollView>
 
       {term !== null && !isTermStale ? (
-        <View className="flex-row items-center justify-between gap-2 rounded-2xl border border-border bg-surface-secondary px-3 py-2">
-          <View className="flex-1 flex-row items-center gap-2">
+        <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface-secondary px-3 py-2">
+          <View className="max-w-full flex-row items-center gap-2">
             <SymbolView
               name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
               size={15}
               tintColor={accentColor}
             />
-            <Typography type="body-sm" weight="medium" className="flex-1 tabular-nums" truncate>
+            <Typography
+              type="body-sm"
+              weight="medium"
+              numberOfLines={2}
+              className="shrink tabular-nums">
               {formatTermSummary(term)}
             </Typography>
           </View>
