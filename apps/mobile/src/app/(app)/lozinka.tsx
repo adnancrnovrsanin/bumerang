@@ -1,15 +1,13 @@
-import { Typography } from 'heroui-native';
-import { View } from 'react-native';
+import type { JSX } from 'react';
 
-export default function ChangePasswordScreen() {
+import { FormScreen } from '@/components/form/form-screen';
+import { PasswordForm } from '@/features/profile/password-form';
+
+/** M5 dedicated password change screen without bottom tabs. */
+export default function ChangePasswordScreen(): JSX.Element {
   return (
-    <View className="flex-1 items-center justify-center bg-background px-6">
-      <Typography type="h3" accessibilityRole="header">
-        Promena lozinke
-      </Typography>
-      <Typography type="body" color="muted" align="center" className="mt-2">
-        Forma za promenu lozinke uskoro stiže ovde.
-      </Typography>
-    </View>
+    <FormScreen>
+      <PasswordForm />
+    </FormScreen>
   );
 }
