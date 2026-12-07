@@ -70,6 +70,11 @@ export function slotToMs(date: BelgradeDate, hour: number, minute = 0): number {
   return belgradeOffsetHours(summerCandidate) === 2 ? summerCandidate : base - HOUR_MS;
 }
 
+/** Returns UTC milliseconds for the start of the UTC/Belgrade hour containing utcMs. */
+export function belgradeHourStart(utcMs: number): number {
+  return Math.floor(utcMs / HOUR_MS) * HOUR_MS;
+}
+
 /** Returns UTC milliseconds for 00:00 Belgrade time on the date containing utcMs. */
 export function belgradeDayStart(utcMs: number): number {
   return slotToMs(belgradeDateOf(utcMs), 0, 0);
@@ -127,10 +132,20 @@ export function isWithinHorizon(date: BelgradeDate, todayUtcMs: number): boolean
   return diff >= 0 && diff <= RESERVATION_HORIZON_DAYS;
 }
 
-function nextWorkingDayStart(dayStartMs: number): number {
-  let candidate = addCalendarDays(dayStartMs, 1);
+/** Returns the first Monday-Friday Belgrade midnight strictly after dayStartMs. */
+export function nextWorkingDayStart(dayStartMs: number): number {
+  let candidate = addCalendarDays(belgradeDayStart(dayStartMs), 1);
   while (!isWorkingDay(candidate)) {
     candidate = addCalendarDays(candidate, 1);
+  }
+  return candidate;
+}
+
+/** Returns the last Monday-Friday Belgrade midnight strictly before dayStartMs. */
+export function previousWorkingDayStart(dayStartMs: number): number {
+  let candidate = addCalendarDays(belgradeDayStart(dayStartMs), -1);
+  while (!isWorkingDay(candidate)) {
+    candidate = addCalendarDays(candidate, -1);
   }
   return candidate;
 }
@@ -178,4 +193,30 @@ export function formatBelgradeTime(utcMs: number): string {
 /** Formats a UTC timestamp as a Serbian Belgrade date and time, e.g. "6. 12. 2026. 14:05". */
 export function formatBelgradeDateTime(utcMs: number): string {
   return `${formatBelgradeDate(utcMs)} ${formatBelgradeTime(utcMs)}`;
+}
+
+/** Formats a UTC timestamp as an ISO Belgrade calendar date, e.g. "2026-12-07". */
+export function formatIsoBelgradeDate(dayStartMs: number): string {
+  const { year, month, day } = belgradeDateOf(dayStartMs);
+  return `${String(year).padStart(4, "0")}-${pad2(month)}-${pad2(day)}`;
+}
+
+/** Parses a strict "YYYY-MM-DD" calendar date into Belgrade midnight UTC ms, or null if invalid. */
+export function parseIsoBelgradeDayStart(iso: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return null;
+  }
+  const [yearStr, monthStr, dayStr] = iso.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return slotToMs({ year, month, day }, 0, 0);
 }

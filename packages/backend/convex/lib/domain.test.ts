@@ -3,6 +3,7 @@ import {
   addCalendarDays,
   belgradeDateOf,
   belgradeDayStart,
+  belgradeHourStart,
   belgradeOffsetHours,
   belgradeParts,
   calendarDaysBetween,
@@ -10,12 +11,16 @@ import {
   formatBelgradeDate,
   formatBelgradeDateTime,
   formatBelgradeTime,
+  formatIsoBelgradeDate,
   isTodayOrNextWorkingDay,
   isWithinHorizon,
   isWorkingDay,
   isWorkingHours,
   nextReturnPossibleAt,
+  nextWorkingDayStart,
+  parseIsoBelgradeDayStart,
   pickupWindowStart,
+  previousWorkingDayStart,
   slotToMs,
 } from "./time";
 import {
@@ -136,6 +141,29 @@ describe("time (Europe/Belgrade)", () => {
     expect(formatBelgradeDate(ms)).toBe("6. 12. 2026.");
     expect(formatBelgradeTime(ms)).toBe("09:05");
     expect(formatBelgradeDateTime(ms)).toBe("6. 12. 2026. 09:05");
+  });
+
+  test("computes DST-safe belgradeHourStart, working day neighbors, and ISO date conversion", () => {
+    // Spring jump: 2026-03-29 00:45 UTC (01:45 CET) and 01:45 UTC (03:45 CEST)
+    expect(belgradeHourStart(Date.UTC(2026, 2, 29, 0, 45, 30))).toBe(Date.UTC(2026, 2, 29, 0, 0, 0));
+    expect(belgradeHourStart(Date.UTC(2026, 2, 29, 1, 45, 30))).toBe(Date.UTC(2026, 2, 29, 1, 0, 0));
+    // Fall repeated 02:xx hour: 00:45 UTC (02:45 CEST) vs 01:45 UTC (02:45 CET)
+    const firstTwo = belgradeHourStart(Date.UTC(2026, 9, 25, 0, 45, 0));
+    const secondTwo = belgradeHourStart(Date.UTC(2026, 9, 25, 1, 45, 0));
+    expect(firstTwo).toBe(Date.UTC(2026, 9, 25, 0, 0, 0));
+    expect(secondTwo).toBe(Date.UTC(2026, 9, 25, 1, 0, 0));
+    expect(belgradeParts(firstTwo)).toMatchObject({ hour: 2, minute: 0, offsetHours: 2 });
+    expect(belgradeParts(secondTwo)).toMatchObject({ hour: 2, minute: 0, offsetHours: 1 });
+
+    const fri = belgradeDayStart(slotToMs({ year: 2026, month: 12, day: 4 }, 12));
+    const mon = belgradeDayStart(slotToMs({ year: 2026, month: 12, day: 7 }, 12));
+    expect(nextWorkingDayStart(fri)).toBe(mon);
+    expect(previousWorkingDayStart(mon)).toBe(fri);
+
+    expect(formatIsoBelgradeDate(mon)).toBe("2026-12-07");
+    expect(parseIsoBelgradeDayStart("2026-12-07")).toBe(mon);
+    expect(parseIsoBelgradeDayStart("2026-02-30")).toBeNull();
+    expect(parseIsoBelgradeDayStart("bad")).toBeNull();
   });
 });
 
