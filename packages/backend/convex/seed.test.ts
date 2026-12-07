@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import { EQUIPMENT_TYPES } from "./lib/equipmentMeta";
 import { isValidModel97Reference } from "./lib/reference";
+import { belgradeDurationHours, evaluateBookingEligibility } from "./lib/reservationRules";
 import { seedEquipmentPngBytes } from "./lib/seedAssets";
 import { belgradeDayStart } from "./lib/time";
 import schema from "./schema";
@@ -45,9 +46,9 @@ describe("seed.seedDev", () => {
     expect(first).toEqual({
       adminCreated: true,
       usersCreated: 3,
-      equipmentCreated: 10,
+      equipmentCreated: 12,
       pickupPointCreated: true,
-      rentalsCreated: 4,
+      rentalsCreated: 6,
     });
 
     // Seeded admin signs in and inspects seeded data
@@ -63,30 +64,67 @@ describe("seed.seedDev", () => {
       todayStartMs: today,
       paginationOpts: { numItems: 25, cursor: null },
     });
-    expect(list.page).toHaveLength(10);
+    expect(list.page).toHaveLength(12);
     expect(new Set(list.page.map((e) => e.type)).size).toBe(6);
     expect(new Set(list.page.map((e) => e.status)).size).toBe(3);
     expect(list.page.filter((e) => e.inspectionState.kind === "overdue")).toHaveLength(2);
     expect(list.page.filter((e) => e.inspectionState.kind === "dueSoon")).toHaveLength(1);
+    expect(list.page.find((e) => e.name === "Shure MV7")).toMatchObject({
+      type: "microphone",
+      pricePerHour: 240,
+      status: "available",
+    });
+    expect(list.page.find((e) => e.name === "Zoom H1n")).toMatchObject({
+      type: "microphone",
+      pricePerHour: 120,
+      status: "available",
+    });
     expect(await asAdmin.query(api.dashboard.counters, { todayStartMs: today })).toMatchObject({
       inspectionsDue: 2,
       overdueRentals: 1,
     });
 
     const seededRentals = await t.run(async (ctx) => ctx.db.query("rentals").collect());
-    expect(seededRentals).toHaveLength(4);
+    expect(seededRentals).toHaveLength(6);
     for (const r of seededRentals) {
       expect(isValidModel97Reference(r.referenceNumber)).toBe(true);
     }
-    expect(seededRentals.filter((r) => r.state === "reserved")).toHaveLength(2);
-    const earlyCompleted = seededRentals.find((r) => r.state === "completed");
+    expect(seededRentals.filter((r) => r.state === "reserved")).toHaveLength(3);
+    expect(seededRentals.filter((r) => r.state === "completed")).toHaveLength(2);
+    const earlyCompleted = seededRentals.find((r) => r.number === 9003);
     expect(earlyCompleted).toBeDefined();
+    expect(earlyCompleted?.state).toBe("completed");
     expect(earlyCompleted?.actualEnd).toBeLessThan(earlyCompleted!.reservedEnd);
     expect(earlyCompleted?.paymentStatus).toBe("unpaid");
     expect(earlyCompleted?.amount).toBeGreaterThan(0);
 
     const overdueActive = seededRentals.find((r) => r.state === "active");
     expect(overdueActive?.overdueSince).toBe(overdueActive?.reservedEnd);
+
+    const markoRodeRes = seededRentals.find((r) => r.number === 9005);
+    expect(markoRodeRes).toMatchObject({ state: "reserved", pricePerHour: 180 });
+    expect(belgradeDurationHours(markoRodeRes!.reservedStart, markoRodeRes!.reservedEnd)).toBe(2);
+
+    const jelenaOldUnpaid = seededRentals.find((r) => r.number === 9006);
+    expect(jelenaOldUnpaid).toMatchObject({
+      state: "completed",
+      paymentStatus: "unpaid",
+      amount: 240,
+      pricePerHour: 120,
+    });
+    expect(
+      evaluateBookingEligibility({
+        activeRentals: [],
+        unpaidRentals: [jelenaOldUnpaid!],
+        reservedRentals: [],
+        todayStartMs: today,
+        referenceMs: Date.now(),
+      }),
+    ).toEqual({
+      reason: "user_unpaid_blocked",
+      message:
+        "Imaš neplaćeno iznajmljivanje starije od 7 dana (240 din). Plati ga da bi rezervisao.",
+    });
 
     // Every equipment item has a valid PNG in _storage and at least one status-history row
     const storageCheck = await t.run(async (ctx) => {
@@ -127,9 +165,9 @@ describe("seed.seedDev", () => {
 
     // Reset mode rebuilds cleanly
     const resetRun = await t.action(internal.seed.seedDev, { reset: true });
-    expect(resetRun.equipmentCreated).toBe(10);
+    expect(resetRun.equipmentCreated).toBe(12);
     expect(resetRun.pickupPointCreated).toBe(true);
-    expect(resetRun.rentalsCreated).toBe(4);
+    expect(resetRun.rentalsCreated).toBe(6);
   });
 
   test("restores existing admin password and leaves zero orphaned _storage blobs on idempotent or reset runs", async () => {
@@ -173,16 +211,16 @@ describe("seed.seedDev", () => {
       }
       return { storageCount: files.length, nonAvailableHistoryCounts };
     });
-    expect(storageAfterIdempotent.storageCount).toBe(10);
+    expect(storageAfterIdempotent.storageCount).toBe(12);
     expect(storageAfterIdempotent.nonAvailableHistoryCounts).toEqual([2, 2, 2]);
 
-    // Reset cleans up old _storage blobs before reseeding 10 new ones
+    // Reset cleans up old _storage blobs before reseeding 12 new ones
     await t.action(internal.seed.seedDev, { reset: true });
     const storageAfterReset = await t.run(async (ctx) => {
       const files = await ctx.db.system.query("_storage").collect();
       return files.length;
     });
-    expect(storageAfterReset).toBe(10);
+    expect(storageAfterReset).toBe(12);
   });
 
   test("seedEquipmentPngBytes embeds distinct valid PNGs for every EquipmentType", () => {

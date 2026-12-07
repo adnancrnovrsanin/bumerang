@@ -3,37 +3,27 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type QueryCtx, query } from "./_generated/server";
 import { requireUser } from "./lib/auth";
 import {
-  buildDaySlots,
   isActiveRentalOverdue,
-  isBelgradeDayStartInHorizon,
   isEquipmentFreeForTerm,
   validateTermFilter,
 } from "./lib/availability";
+import {
+  daySlotValidator,
+  loadEquipmentDayAvailability,
+  termValidationErrorValidator,
+} from "./lib/equipmentDayAvailability";
 import type { EquipmentType } from "./lib/equipmentMeta";
-import { addCalendarDays, isWorkingDay } from "./lib/time";
+import { addCalendarDays } from "./lib/time";
 import { equipmentTypeValidator } from "./schema";
 
 const CATALOG_EQUIPMENT_LIMIT = 200;
 const CATALOG_ACTIVE_RENTALS_LIMIT = 500;
 const CATALOG_DAY_RENTALS_LIMIT = 500;
-const DETAIL_DAY_RENTALS_LIMIT = 50;
 
 const termFilterValidator = v.object({
   dayStartMs: v.number(),
   startHour: v.number(),
   endHour: v.number(),
-});
-
-const termValidationErrorValidator = v.object({
-  field: v.union(v.literal("day"), v.literal("startHour"), v.literal("endHour")),
-  message: v.string(),
-});
-
-const daySlotValidator = v.object({
-  startHour: v.number(),
-  endHour: v.number(),
-  label: v.string(),
-  state: v.union(v.literal("free"), v.literal("busy"), v.literal("passed")),
 });
 
 const catalogListItemValidator = v.object({
@@ -213,72 +203,32 @@ export const getDetail = query({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
 
-    const id = ctx.db.normalizeId("equipment", args.equipmentId);
-    if (id === null) {
-      return { status: "not_found" as const };
-    }
-
-    const eq = await ctx.db.get("equipment", id);
-    if (eq === null) {
-      return { status: "not_found" as const };
-    }
-
-    if (eq.status !== "available") {
-      return { status: "unavailable" as const, name: eq.name, type: eq.type };
-    }
-
-    if (!isBelgradeDayStartInHorizon(args.dayStartMs, args.todayStartMs)) {
-      return { status: "invalid_day" as const };
-    }
-
-    const workingDay = isWorkingDay(args.dayStartMs);
-
-    const [photoUrl, activeRental, dayRentals] = await Promise.all([
-      ctx.storage.getUrl(eq.photoId),
-      ctx.db
-        .query("rentals")
-        .withIndex("by_equipment_and_state", (q) =>
-          q.eq("equipmentId", id).eq("state", "active"),
-        )
-        .first(),
-      workingDay
-        ? ctx.db
-            .query("rentals")
-            .withIndex("by_equipment_and_reservedStart", (q) =>
-              q
-                .eq("equipmentId", id)
-                .gte("reservedStart", args.dayStartMs)
-                .lt("reservedStart", addCalendarDays(args.dayStartMs, 1)),
-            )
-            .take(DETAIL_DAY_RENTALS_LIMIT)
-        : Promise.resolve([] as Doc<"rentals">[]),
-    ]);
-
-    const daySchedule = buildDaySlots({
+    const result = await loadEquipmentDayAvailability(ctx, {
+      equipmentId: args.equipmentId,
+      viewerUserId: user._id,
       dayStartMs: args.dayStartMs,
+      todayStartMs: args.todayStartMs,
       currentHourStartMs: args.currentHourStartMs,
-      rentals: dayRentals,
     });
 
-    const isOverdueWithOtherUser =
-      activeRental !== null &&
-      activeRental.userId !== user._id &&
-      isActiveRentalOverdue(activeRental, args.currentHourStartMs);
+    if (result.status !== "ok") {
+      return result;
+    }
 
     return {
       status: "ok" as const,
       equipment: {
-        _id: eq._id,
-        name: eq.name,
-        type: eq.type,
-        description: eq.description,
-        pricePerHour: eq.pricePerHour,
-        photoUrl,
+        _id: result.equipment._id,
+        name: result.equipment.name,
+        type: result.equipment.type,
+        description: result.equipment.description,
+        pricePerHour: result.equipment.pricePerHour,
+        photoUrl: result.photoUrl,
       },
-      dayStartMs: args.dayStartMs,
-      isWorkingDay: daySchedule.isWorkingDay,
-      slots: daySchedule.slots,
-      isOverdueWithOtherUser,
+      dayStartMs: result.dayStartMs,
+      isWorkingDay: result.isWorkingDay,
+      slots: result.slots,
+      isOverdueWithOtherUser: result.isOverdueWithOtherUser,
     };
   },
 });

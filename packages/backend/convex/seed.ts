@@ -205,6 +205,26 @@ const SEED_EQUIPMENT: readonly SeedEquipmentDefinition[] = [
     status: "available",
     dueOffsetDays: 75,
   },
+  {
+    qrCode: "bumerang:eq:seed000000000011",
+    name: "Shure MV7",
+    type: "microphone",
+    description: "Hibridni USB/XLR dinamički mikrofon za podkast, predavanja i snimanje glasa.",
+    pricePerHour: 240,
+    inspectionPeriodDays: 60,
+    status: "available",
+    dueOffsetDays: 35,
+  },
+  {
+    qrCode: "bumerang:eq:seed000000000012",
+    name: "Zoom H1n",
+    type: "microphone",
+    description: "Kompaktni prenosivi stereo snimač zvuka sa X/Y mikrofonima za terenski rad.",
+    pricePerHour: 120,
+    inspectionPeriodDays: 60,
+    status: "available",
+    dueOffsetDays: 40,
+  },
 ];
 
 async function upsertAccount(
@@ -647,7 +667,7 @@ export const seedRentalItem = internalMutation({
   },
 });
 
-/** Idempotently seeds dev users, pickup point, 10 equipment items, and 4 rental scenarios. */
+/** Idempotently seeds dev users, pickup point, 12 equipment items, and 6 rental scenarios. */
 export const seedDev = internalAction({
   args: { reset: v.optional(v.boolean()) },
   returns: v.object({
@@ -732,6 +752,7 @@ export const seedDev = internalAction({
       "bumerang:eq:seed000000000001",
       "bumerang:eq:seed000000000002",
       "bumerang:eq:seed000000000003",
+      "bumerang:eq:seed000000000008",
     ];
     const rentalUsernames = ["marko_p", "ivana_i", "jelena_j"];
     const lookup: {
@@ -767,6 +788,7 @@ export const seedDev = internalAction({
     const sony = requireEq("bumerang:eq:seed000000000001");
     const canon = requireEq("bumerang:eq:seed000000000002");
     const rode = requireEq("bumerang:eq:seed000000000003");
+    const manfrotto = requireEq("bumerang:eq:seed000000000008");
     const markoId = requireUser("marko_p");
     const ivanaId = requireUser("ivana_i");
     const jelenaId = requireUser("jelena_j");
@@ -788,6 +810,19 @@ export const seedDev = internalAction({
 
     const overdueStart = slotToMs(prevWorkDate, 10, 0);
     const overdueEnd = slotToMs(prevWorkDate, 14, 0);
+
+    const tenDaysAgo = addCalendarDays(todayStart, -10);
+    const oldUnpaidDayStart = isWorkingDay(tenDaysAgo)
+      ? tenDaysAgo
+      : previousWorkingDayStart(tenDaysAgo);
+    const oldUnpaidDate = belgradeDateOf(oldUnpaidDayStart);
+    const oldUnpaidStart = slotToMs(oldUnpaidDate, 10, 0);
+    const oldUnpaidEnd = slotToMs(oldUnpaidDate, 12, 0);
+    const oldUnpaidAmount = calculateRentalAmount(
+      manfrotto.pricePerHour,
+      oldUnpaidStart,
+      oldUnpaidEnd,
+    ).amount;
 
     const rentalScenarios = [
       {
@@ -835,6 +870,30 @@ export const seedDev = internalAction({
         number: 9004,
         actualStart: overdueStart,
         overdueSince: overdueEnd,
+      },
+      {
+        userId: markoId,
+        equipmentId: rode.equipmentId,
+        state: "reserved" as const,
+        reservedStart: slotToMs(nextWorkDate, 9, 0),
+        reservedEnd: slotToMs(nextWorkDate, 11, 0),
+        pricePerHour: rode.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9005),
+        number: 9005,
+      },
+      {
+        userId: jelenaId,
+        equipmentId: manfrotto.equipmentId,
+        state: "completed" as const,
+        reservedStart: oldUnpaidStart,
+        reservedEnd: oldUnpaidEnd,
+        pricePerHour: manfrotto.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9006),
+        number: 9006,
+        actualStart: oldUnpaidStart,
+        actualEnd: oldUnpaidEnd,
+        amount: oldUnpaidAmount,
+        paymentStatus: "unpaid" as const,
       },
     ];
 
