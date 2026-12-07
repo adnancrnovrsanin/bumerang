@@ -1,6 +1,6 @@
 import { api } from '@bumerang/backend/convex/_generated/api';
+import { extractAppError, OFFLINE_ERROR_MESSAGE } from '@bumerang/backend/convex/lib/errors';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from 'convex/react';
 import { router } from 'expo-router';
 import { Alert } from 'heroui-native';
 import { useState } from 'react';
@@ -10,10 +10,11 @@ import { FormScreen } from '@/components/form/form-screen';
 import { FormTextField } from '@/components/form/form-text-field';
 import { SubmitButton } from '@/components/form/submit-button';
 import { registrationSchema, type RegistrationValues } from '@/features/auth/schemas';
+import { isOfflineError, useGuardedMutation } from '@/lib/connection-gate';
 
 /** Feature Registracija: a Korisnik account with a faculty email. */
 export default function RegistrationScreen() {
-  const register = useMutation(api.users.register);
+  const register = useGuardedMutation(api.users.register);
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -41,10 +42,15 @@ export default function RegistrationScreen() {
     let result;
     try {
       result = await register(values);
-    } catch {
-      setFormError(
-        'Registracija trenutno nije moguća. Proverite internet vezu i pokušajte ponovo.',
-      );
+    } catch (error) {
+      if (isOfflineError(error)) {
+        setFormError(OFFLINE_ERROR_MESSAGE);
+      } else {
+        setFormError(
+          extractAppError(error)?.message ??
+            'Registracija trenutno nije moguća. Proveri internet vezu i pokušaj ponovo.',
+        );
+      }
       return;
     }
     if (result.status === 'error') {

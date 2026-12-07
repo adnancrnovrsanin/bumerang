@@ -21,9 +21,9 @@ function rule(check: (value: string) => string | null) {
 }
 
 export const signInSchema = z.object({
-  username: z.string().trim().min(1, 'Unesite korisničko ime.'),
+  username: z.string().trim().min(1, 'Unesi korisničko ime.'),
   // Not trimmed: the password is sent exactly as typed.
-  password: z.string().min(1, 'Unesite lozinku.'),
+  password: z.string().min(1, 'Unesi lozinku.'),
 });
 export type SignInValues = z.infer<typeof signInSchema>;
 
@@ -33,8 +33,8 @@ export type SignInValues = z.infer<typeof signInSchema>;
  */
 export const registrationSchema = z
   .object({
-    firstName: z.string().superRefine(rule((v) => requiredError(v, 'Unesite ime.'))),
-    lastName: z.string().superRefine(rule((v) => requiredError(v, 'Unesite prezime.'))),
+    firstName: z.string().superRefine(rule((v) => requiredError(v, 'Unesi ime.'))),
+    lastName: z.string().superRefine(rule((v) => requiredError(v, 'Unesi prezime.'))),
     phone: z.string().superRefine(rule(phoneError)),
     email: z.string().superRefine(rule(userEmailError)),
     username: z.string().trim().superRefine(rule(usernameError)),

@@ -1,10 +1,12 @@
 import { api } from '@bumerang/backend/convex/_generated/api';
+import { OFFLINE_ERROR_MESSAGE } from '@bumerang/backend/convex/lib/errors';
 import { useAuthActions } from '@convex-dev/auth/react';
 import {
   useSignInWithUsernamePassword,
   type SignInWithUsernamePasswordResult,
 } from '@convex-dev/auth/methods/username-password/react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useConvex } from 'convex/react';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { Alert, Button, Typography } from 'heroui-native';
 import { useEffect, useState } from 'react';
@@ -15,6 +17,7 @@ import { FormTextField } from '@/components/form/form-text-field';
 import { SubmitButton } from '@/components/form/submit-button';
 import { signInSchema, type SignInValues } from '@/features/auth/schemas';
 import { useSession } from '@/features/auth/session';
+import { isClientConnected } from '@/lib/connection-gate';
 
 const WRONG_CREDENTIALS = 'Pogrešno korisničko ime ili lozinka.';
 const ADMIN_ACCOUNT =
@@ -31,10 +34,10 @@ function signInErrorMessage(
   switch (userError.error) {
     case 'RATE_LIMITED': {
       const minutes = Math.max(1, Math.ceil(userError.retryAfterMs / 60_000));
-      return `Previše neuspelih pokušaja. Pokušajte ponovo za ${minutes} min.`;
+      return `Previše neuspelih pokušaja. Pokušaj ponovo za ${minutes} min.`;
     }
     case 'OTHER_ERROR':
-      return 'Prijava trenutno nije moguća. Proverite internet vezu i pokušajte ponovo.';
+      return 'Prijava trenutno nije moguća. Proveri internet vezu i pokušaj ponovo.';
     default:
       return WRONG_CREDENTIALS;
   }
@@ -60,6 +63,7 @@ function SignInForm({
   justRegistered: boolean;
   initialUsername: string;
 }) {
+  const convex = useConvex();
   const { signIn } = useSignInWithUsernamePassword(api.auth);
   const { signOut } = useAuthActions();
   const session = useSession();
@@ -86,6 +90,10 @@ function SignInForm({
   const shownError = isWrongRole ? ADMIN_ACCOUNT : formError;
 
   const onSubmit = handleSubmit(async (values) => {
+    if (!isClientConnected(convex)) {
+      setFormError(OFFLINE_ERROR_MESSAGE);
+      return;
+    }
     setFormError(null);
     const result = await signIn(values);
     if (result.status !== 'complete') {
@@ -100,7 +108,7 @@ function SignInForm({
         Bumerang
       </Typography>
       <Typography type="body" className="text-muted">
-        Iznajmljivanje opreme fakulteta. Prijavite se korisničkim imenom i lozinkom.
+        Iznajmljivanje opreme fakulteta. Prijavi se korisničkim imenom i lozinkom.
       </Typography>
 
       {justRegistered && shownError === null ? (
@@ -108,7 +116,7 @@ function SignInForm({
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>Nalog je kreiran.</Alert.Title>
-            <Alert.Description>Prijavite se da biste nastavili.</Alert.Description>
+            <Alert.Description>Prijavi se da nastaviš.</Alert.Description>
           </Alert.Content>
         </Alert>
       ) : null}
@@ -155,7 +163,7 @@ function SignInForm({
 
       <Link href="/registracija" asChild>
         <Button variant="ghost">
-          <Button.Label>Nemate nalog? Registrujte se</Button.Label>
+          <Button.Label>Nemaš nalog? Registruj se</Button.Label>
         </Button>
       </Link>
     </FormScreen>
