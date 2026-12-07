@@ -47,6 +47,7 @@ describe("seed.seedDev", () => {
       usersCreated: 3,
       equipmentCreated: 10,
       pickupPointCreated: true,
+      rentalsCreated: 4,
     });
 
     // Seeded admin signs in and inspects seeded data
@@ -69,7 +70,23 @@ describe("seed.seedDev", () => {
     expect(list.page.filter((e) => e.inspectionState.kind === "dueSoon")).toHaveLength(1);
     expect(await asAdmin.query(api.dashboard.counters, { todayStartMs: today })).toMatchObject({
       inspectionsDue: 2,
+      overdueRentals: 1,
     });
+
+    const seededRentals = await t.run(async (ctx) => ctx.db.query("rentals").collect());
+    expect(seededRentals).toHaveLength(4);
+    for (const r of seededRentals) {
+      expect(isValidModel97Reference(r.referenceNumber)).toBe(true);
+    }
+    expect(seededRentals.filter((r) => r.state === "reserved")).toHaveLength(2);
+    const earlyCompleted = seededRentals.find((r) => r.state === "completed");
+    expect(earlyCompleted).toBeDefined();
+    expect(earlyCompleted?.actualEnd).toBeLessThan(earlyCompleted!.reservedEnd);
+    expect(earlyCompleted?.paymentStatus).toBe("unpaid");
+    expect(earlyCompleted?.amount).toBeGreaterThan(0);
+
+    const overdueActive = seededRentals.find((r) => r.state === "active");
+    expect(overdueActive?.overdueSince).toBe(overdueActive?.reservedEnd);
 
     // Every equipment item has a valid PNG in _storage and at least one status-history row
     const storageCheck = await t.run(async (ctx) => {
@@ -105,12 +122,14 @@ describe("seed.seedDev", () => {
       usersCreated: 0,
       equipmentCreated: 0,
       pickupPointCreated: false,
+      rentalsCreated: 0,
     });
 
     // Reset mode rebuilds cleanly
     const resetRun = await t.action(internal.seed.seedDev, { reset: true });
     expect(resetRun.equipmentCreated).toBe(10);
     expect(resetRun.pickupPointCreated).toBe(true);
+    expect(resetRun.rentalsCreated).toBe(4);
   });
 
   test("restores existing admin password and leaves zero orphaned _storage blobs on idempotent or reset runs", async () => {

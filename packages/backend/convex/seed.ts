@@ -10,7 +10,18 @@ import {
 import { createPasswordAccount, setAccountPassword } from "./lib/accounts";
 import type { EquipmentStatus, EquipmentType } from "./lib/equipmentMeta";
 import { seedEquipmentPngBytes } from "./lib/seedAssets";
-import { addCalendarDays, belgradeDayStart, computeInspectionDueAt } from "./lib/time";
+import {
+  addCalendarDays,
+  belgradeDateOf,
+  belgradeDayStart,
+  computeInspectionDueAt,
+  isWorkingDay,
+  nextWorkingDayStart,
+  previousWorkingDayStart,
+  slotToMs,
+} from "./lib/time";
+import { calculateRentalAmount } from "./lib/pricing";
+import { formatReferenceNumber } from "./lib/reference";
 import { deleteStorageIfExists } from "./lib/uploads";
 import {
   buildUserSearchText,
@@ -26,6 +37,8 @@ import {
 import {
   equipmentStatusValidator,
   equipmentTypeValidator,
+  paymentStatusValidator,
+  rentalStateValidator,
   roleValidator,
 } from "./schema";
 
@@ -509,7 +522,132 @@ export const seedEquipmentItem = internalMutation({
   },
 });
 
-/** Idempotently seeds dev users, pickup point, and 10 equipment items with valid PNG photos. */
+/** Looks up seeded equipment (by `qrCode`) and users (by `username`) using indexed queries. */
+export const lookupSeedEquipmentAndUsers = internalQuery({
+  args: {
+    qrCodes: v.array(v.string()),
+    usernames: v.array(v.string()),
+  },
+  returns: v.object({
+    equipment: v.array(
+      v.object({
+        qrCode: v.string(),
+        equipmentId: v.id("equipment"),
+        pricePerHour: v.number(),
+      }),
+    ),
+    users: v.array(
+      v.object({
+        username: v.string(),
+        userId: v.id("users"),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const equipment: Array<{
+      qrCode: string;
+      equipmentId: Id<"equipment">;
+      pricePerHour: number;
+    }> = [];
+    for (const qrCode of args.qrCodes) {
+      const match = await ctx.db
+        .query("equipment")
+        .withIndex("by_qrCode", (q) => q.eq("qrCode", qrCode))
+        .unique();
+      if (match !== null) {
+        equipment.push({
+          qrCode,
+          equipmentId: match._id,
+          pricePerHour: match.pricePerHour,
+        });
+      }
+    }
+
+    const users: Array<{ username: string; userId: Id<"users"> }> = [];
+    for (const username of args.usernames) {
+      const existingId = await ctx.runQuery(
+        components.authUsername.public.getUserIdByUsername,
+        { username },
+      );
+      if (existingId !== null) {
+        const userId = ctx.db.normalizeId("users", existingId);
+        if (userId !== null) {
+          const userDoc = await ctx.db.get("users", userId);
+          if (userDoc !== null) {
+            users.push({ username, userId: userDoc._id });
+          }
+        }
+      }
+    }
+
+    return { equipment, users };
+  },
+});
+
+/** Idempotently inserts a seeded rental by `referenceNumber` after verifying equipment and user exist. */
+export const seedRentalItem = internalMutation({
+  args: {
+    userId: v.id("users"),
+    equipmentId: v.id("equipment"),
+    state: rentalStateValidator,
+    reservedStart: v.number(),
+    reservedEnd: v.number(),
+    pricePerHour: v.number(),
+    referenceNumber: v.string(),
+    number: v.number(),
+    actualStart: v.optional(v.number()),
+    actualEnd: v.optional(v.number()),
+    amount: v.optional(v.number()),
+    overdueSince: v.optional(v.number()),
+    paymentStatus: v.optional(paymentStatusValidator),
+  },
+  returns: v.object({
+    rentalId: v.id("rentals"),
+    created: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("rentals")
+      .withIndex("by_referenceNumber", (q) =>
+        q.eq("referenceNumber", args.referenceNumber),
+      )
+      .unique();
+    if (existing !== null) {
+      return { rentalId: existing._id, created: false };
+    }
+
+    const [user, equipment] = await Promise.all([
+      ctx.db.get("users", args.userId),
+      ctx.db.get("equipment", args.equipmentId),
+    ]);
+    if (user === null) {
+      throw new Error(`Seed rental user not found: ${args.userId}`);
+    }
+    if (equipment === null) {
+      throw new Error(`Seed rental equipment not found: ${args.equipmentId}`);
+    }
+
+    const rentalId = await ctx.db.insert("rentals", {
+      userId: args.userId,
+      equipmentId: args.equipmentId,
+      state: args.state,
+      reservedStart: args.reservedStart,
+      reservedEnd: args.reservedEnd,
+      pricePerHour: args.pricePerHour,
+      referenceNumber: args.referenceNumber,
+      number: args.number,
+      ...(args.actualStart !== undefined ? { actualStart: args.actualStart } : {}),
+      ...(args.actualEnd !== undefined ? { actualEnd: args.actualEnd } : {}),
+      ...(args.amount !== undefined ? { amount: args.amount } : {}),
+      ...(args.overdueSince !== undefined ? { overdueSince: args.overdueSince } : {}),
+      ...(args.paymentStatus !== undefined ? { paymentStatus: args.paymentStatus } : {}),
+    });
+
+    return { rentalId, created: true };
+  },
+});
+
+/** Idempotently seeds dev users, pickup point, 10 equipment items, and 4 rental scenarios. */
 export const seedDev = internalAction({
   args: { reset: v.optional(v.boolean()) },
   returns: v.object({
@@ -517,6 +655,7 @@ export const seedDev = internalAction({
     usersCreated: v.number(),
     equipmentCreated: v.number(),
     pickupPointCreated: v.boolean(),
+    rentalsCreated: v.number(),
   }),
   handler: async (ctx, args) => {
     if (args.reset) {
@@ -549,7 +688,8 @@ export const seedDev = internalAction({
     );
     const existingQrSet = new Set(existingQrCodes);
 
-    const todayStart = belgradeDayStart(Date.now());
+    const now = Date.now();
+    const todayStart = belgradeDayStart(now);
     let equipmentCreated = 0;
 
     for (const item of SEED_EQUIPMENT) {
@@ -588,11 +728,133 @@ export const seedDev = internalAction({
       }
     }
 
+    const rentalEquipmentQrs = [
+      "bumerang:eq:seed000000000001",
+      "bumerang:eq:seed000000000002",
+      "bumerang:eq:seed000000000003",
+    ];
+    const rentalUsernames = ["marko_p", "ivana_i", "jelena_j"];
+    const lookup: {
+      equipment: Array<{
+        qrCode: string;
+        equipmentId: Id<"equipment">;
+        pricePerHour: number;
+      }>;
+      users: Array<{ username: string; userId: Id<"users"> }>;
+    } = await ctx.runQuery(internal.seed.lookupSeedEquipmentAndUsers, {
+      qrCodes: rentalEquipmentQrs,
+      usernames: rentalUsernames,
+    });
+
+    const equipmentByQr = new Map(lookup.equipment.map((eq) => [eq.qrCode, eq]));
+    const userIdByUsername = new Map(lookup.users.map((u) => [u.username, u.userId]));
+
+    const requireEq = (qrCode: string) => {
+      const match = equipmentByQr.get(qrCode);
+      if (!match) {
+        throw new Error(`Missing seeded equipment for rental scenario: ${qrCode}`);
+      }
+      return match;
+    };
+    const requireUser = (username: string) => {
+      const userId = userIdByUsername.get(username);
+      if (!userId) {
+        throw new Error(`Missing seeded user for rental scenario: ${username}`);
+      }
+      return userId;
+    };
+
+    const sony = requireEq("bumerang:eq:seed000000000001");
+    const canon = requireEq("bumerang:eq:seed000000000002");
+    const rode = requireEq("bumerang:eq:seed000000000003");
+    const markoId = requireUser("marko_p");
+    const ivanaId = requireUser("ivana_i");
+    const jelenaId = requireUser("jelena_j");
+
+    const todayDate = belgradeDateOf(now);
+    const nextWorkDate = belgradeDateOf(nextWorkingDayStart(todayStart));
+    const prevWorkDate = belgradeDateOf(previousWorkingDayStart(todayStart));
+
+    const earlyToday = isWorkingDay(todayDate) && now > slotToMs(todayDate, 9, 0);
+    const earlyDate = earlyToday ? todayDate : prevWorkDate;
+    const earlyStart = slotToMs(earlyDate, earlyToday ? 8 : 9, 0);
+    const earlyReservedEnd = slotToMs(earlyDate, 12, 0);
+    const earlyActualEnd = slotToMs(earlyDate, earlyToday ? 9 : 10, 0);
+    const earlyAmount = calculateRentalAmount(
+      canon.pricePerHour,
+      earlyStart,
+      earlyActualEnd,
+    ).amount;
+
+    const overdueStart = slotToMs(prevWorkDate, 10, 0);
+    const overdueEnd = slotToMs(prevWorkDate, 14, 0);
+
+    const rentalScenarios = [
+      {
+        userId: markoId,
+        equipmentId: sony.equipmentId,
+        state: "reserved" as const,
+        reservedStart: slotToMs(nextWorkDate, 10, 0),
+        reservedEnd: slotToMs(nextWorkDate, 13, 0),
+        pricePerHour: sony.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9001),
+        number: 9001,
+      },
+      {
+        userId: ivanaId,
+        equipmentId: sony.equipmentId,
+        state: "reserved" as const,
+        reservedStart: slotToMs(nextWorkDate, 15, 0),
+        reservedEnd: slotToMs(nextWorkDate, 17, 0),
+        pricePerHour: sony.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9002),
+        number: 9002,
+      },
+      {
+        userId: jelenaId,
+        equipmentId: canon.equipmentId,
+        state: "completed" as const,
+        reservedStart: earlyStart,
+        reservedEnd: earlyReservedEnd,
+        pricePerHour: canon.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9003),
+        number: 9003,
+        actualStart: earlyStart,
+        actualEnd: earlyActualEnd,
+        amount: earlyAmount,
+        paymentStatus: "unpaid" as const,
+      },
+      {
+        userId: ivanaId,
+        equipmentId: rode.equipmentId,
+        state: "active" as const,
+        reservedStart: overdueStart,
+        reservedEnd: overdueEnd,
+        pricePerHour: rode.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9004),
+        number: 9004,
+        actualStart: overdueStart,
+        overdueSince: overdueEnd,
+      },
+    ];
+
+    let rentalsCreated = 0;
+    for (const scenario of rentalScenarios) {
+      const res: { rentalId: Id<"rentals">; created: boolean } = await ctx.runMutation(
+        internal.seed.seedRentalItem,
+        scenario,
+      );
+      if (res.created) {
+        rentalsCreated++;
+      }
+    }
+
     return {
       adminCreated: adminResult.created,
       usersCreated,
       equipmentCreated,
       pickupPointCreated: pickupResult.created,
+      rentalsCreated,
     };
   },
 });
