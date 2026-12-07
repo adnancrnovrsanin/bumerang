@@ -1,31 +1,55 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
+import { useThemeColor } from 'heroui-native';
+import type { JSX } from 'react';
 
-import { Colors } from '@/constants/theme';
-
-export default function AppTabs() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+export default function AppTabs(): JSX.Element {
+  const [background, surfaceSecondary, foreground, muted, accent] = useThemeColor([
+    'background',
+    'surface-secondary',
+    'foreground',
+    'muted',
+    'accent',
+  ]);
 
   return (
     <NativeTabs
-      backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      backgroundColor={background}
+      indicatorColor={surfaceSecondary}
+      tintColor={accent}
+      iconColor={{ default: muted, selected: accent }}
+      labelStyle={{
+        default: { color: muted },
+        selected: { color: foreground },
+      }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Početna</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Katalog</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
-          renderingMode="template"
+          sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }}
+          md="grid_view"
+        />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="rezervacije">
+        <NativeTabs.Trigger.Label>Rezervacije</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="aktivno">
+        <NativeTabs.Trigger.Label>Aktivno</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'clock', selected: 'clock.fill' }} md="schedule" />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="obavestenja">
+        <NativeTabs.Trigger.Label>Obaveštenja</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'bell', selected: 'bell.fill' }}
+          md="notifications"
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="profil">
         <NativeTabs.Trigger.Label>Profil</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
-        />
+        <NativeTabs.Trigger.Icon sf={{ default: 'person', selected: 'person.fill' }} md="person" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

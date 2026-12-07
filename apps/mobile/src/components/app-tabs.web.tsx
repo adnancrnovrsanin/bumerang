@@ -1,115 +1,123 @@
 import {
-  Tabs,
   TabList,
-  TabTrigger,
+  Tabs,
   TabSlot,
-  TabTriggerSlotProps,
-  TabListProps,
+  TabTrigger,
+  type TabListProps,
+  type TabTriggerSlotProps,
 } from 'expo-router/ui';
-import { SymbolView } from 'expo-symbols';
-import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
+import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
+import { Typography, useThemeColor } from 'heroui-native';
+import type { JSX } from 'react';
+import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+type WebTabSymbol = {
+  defaultIos: SFSymbol;
+  selectedIos?: SFSymbol;
+  web: AndroidSymbol;
+};
 
-import { ExternalLink } from './external-link';
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
-
-export default function AppTabs() {
+export default function AppTabs(): JSX.Element {
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
+    <Tabs className="flex-1 bg-background">
+      <View className="flex-1">
+        <TabSlot style={{ flex: 1 }} />
+      </View>
       <TabList asChild>
-        <CustomTabList>
-          <TabTrigger name="home" href="/" asChild>
-            <TabButton>Početna</TabButton>
+        <WebTabBar>
+          <TabTrigger name="index" href="/" asChild>
+            <WebTabButton
+              label="Katalog"
+              symbol={{
+                defaultIos: 'square.grid.2x2',
+                selectedIos: 'square.grid.2x2.fill',
+                web: 'grid_view',
+              }}
+            />
+          </TabTrigger>
+          <TabTrigger name="rezervacije" href="/rezervacije" asChild>
+            <WebTabButton
+              label="Rezervacije"
+              symbol={{ defaultIos: 'calendar', web: 'calendar_month' }}
+            />
+          </TabTrigger>
+          <TabTrigger name="aktivno" href="/aktivno" asChild>
+            <WebTabButton
+              label="Aktivno"
+              symbol={{ defaultIos: 'clock', selectedIos: 'clock.fill', web: 'schedule' }}
+            />
+          </TabTrigger>
+          <TabTrigger name="obavestenja" href="/obavestenja" asChild>
+            <WebTabButton
+              label="Obaveštenja"
+              symbol={{ defaultIos: 'bell', selectedIos: 'bell.fill', web: 'notifications' }}
+            />
           </TabTrigger>
           <TabTrigger name="profil" href="/profil" asChild>
-            <TabButton>Profil</TabButton>
+            <WebTabButton
+              label="Profil"
+              symbol={{ defaultIos: 'person', selectedIos: 'person.fill', web: 'person' }}
+            />
           </TabTrigger>
-        </CustomTabList>
+        </WebTabBar>
       </TabList>
     </Tabs>
   );
 }
 
-export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTriggerSlotProps) {
-  return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      </ThemedView>
-    </Pressable>
-  );
-}
-
-export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+function WebTabBar({ children, style, ...props }: TabListProps): JSX.Element {
+  const insets = useSafeAreaInsets();
 
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Expo Starter
-        </ThemedText>
-
-        {props.children}
-
-        <ExternalLink href="https://docs.expo.dev" asChild>
-          <Pressable style={styles.externalPressable}>
-            <ThemedText type="link">Docs</ThemedText>
-            <SymbolView
-              tintColor={colors.text}
-              name={{ ios: 'arrow.up.right.square', web: 'link' }}
-              size={12}
-            />
-          </Pressable>
-        </ExternalLink>
-      </ThemedView>
+    <View
+      {...props}
+      style={[style, { paddingBottom: Math.max(insets.bottom, 8) }]}
+      className="border-t border-border bg-surface px-2 pt-2">
+      <View className="mx-auto w-full max-w-2xl flex-row items-center justify-around gap-1">
+        {children}
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  tabListContainer: {
-    position: 'absolute',
-    width: '100%',
-    padding: Spacing.three,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
-  },
-  brandText: {
-    marginRight: 'auto',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
-  externalPressable: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Spacing.one,
-    marginLeft: Spacing.three,
-  },
-});
+type WebTabButtonProps = TabTriggerSlotProps & {
+  label: string;
+  symbol: WebTabSymbol;
+};
+
+function WebTabButton({
+  label,
+  symbol,
+  isFocused,
+  ref: _ref,
+  ...props
+}: WebTabButtonProps): JSX.Element {
+  const [accentColor, mutedColor] = useThemeColor(['accent', 'muted']);
+  const focused = Boolean(isFocused);
+  const iosSymbol = focused && symbol.selectedIos ? symbol.selectedIos : symbol.defaultIos;
+
+  return (
+    <Pressable
+      {...props}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      accessibilityLabel={label}
+      className={`flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 ${
+        focused ? 'bg-surface-secondary' : 'bg-transparent'
+      }`}>
+      <SymbolView
+        name={{ ios: iosSymbol, web: symbol.web }}
+        size={20}
+        tintColor={focused ? accentColor : mutedColor}
+      />
+      <Typography
+        type="body-xs"
+        weight={focused ? 'semibold' : 'normal'}
+        color={focused ? 'default' : 'muted'}
+        truncate>
+        {label}
+      </Typography>
+    </Pressable>
+  );
+}
