@@ -2,6 +2,7 @@
 // Zero Convex imports so web admin and mobile import this directly.
 
 const DIGITS_ONLY = /^[0-9]+$/;
+const NORMALIZED_REFERENCE = /^[0-9]{10}$/;
 
 /** Computes 2-digit ISO 7064 MOD 97-10 control digits for an ASCII digit base. */
 export function computeMod97ControlDigits(numericBase: string): string {
@@ -33,6 +34,15 @@ export function normalizeReferenceQuery(input: string): string {
     return cleaned.slice(2);
   }
   return cleaned;
+}
+
+/** Canonicalizes a pasted reference to the stored "97 CC-YYYY-SSSS" form, else null. */
+export function referenceLookupValue(input: string): string | null {
+  const normalized = normalizeReferenceQuery(input);
+  if (!NORMALIZED_REFERENCE.test(normalized)) {
+    return null;
+  }
+  return `97 ${normalized.slice(0, 2)}-${normalized.slice(2, 6)}-${normalized.slice(6)}`;
 }
 
 /** Validates a Model 97 reference string against its leading 2-digit control code. */

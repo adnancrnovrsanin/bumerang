@@ -8,6 +8,7 @@ import {
   belgradeParts,
   calendarDaysBetween,
   computeInspectionDueAt,
+  endOfNextWorkingDay,
   formatBelgradeDate,
   formatBelgradeDateTime,
   formatBelgradeTime,
@@ -37,6 +38,7 @@ import {
   formatReferenceNumber,
   isValidModel97Reference,
   normalizeReferenceQuery,
+  referenceLookupValue,
 } from "./reference";
 
 describe("time (Europe/Belgrade)", () => {
@@ -258,5 +260,43 @@ describe("reference (ISO 7064 MOD 97-10)", () => {
 
     expect(isValidModel97Reference("")).toBe(false);
     expect(isValidModel97Reference("97 79-2026-abc")).toBe(false);
+  });
+});
+
+describe("endOfNextWorkingDay", () => {
+  test("returns 20:00 on the next working day and skips the weekend", () => {
+    const mon = slotToMs({ year: 2026, month: 12, day: 7 }, 0);
+    expect(endOfNextWorkingDay(mon)).toBe(slotToMs({ year: 2026, month: 12, day: 8 }, 20));
+
+    const fri = slotToMs({ year: 2026, month: 12, day: 11 }, 0);
+    expect(endOfNextWorkingDay(fri)).toBe(slotToMs({ year: 2026, month: 12, day: 14 }, 20));
+
+    const sat = slotToMs({ year: 2026, month: 12, day: 12 }, 0);
+    expect(endOfNextWorkingDay(sat)).toBe(slotToMs({ year: 2026, month: 12, day: 14 }, 20));
+  });
+
+  test("lands on 20:00 local across both DST transitions", () => {
+    expect(
+      new Date(endOfNextWorkingDay(slotToMs({ year: 2027, month: 3, day: 26 }, 0))).toISOString(),
+    ).toBe("2027-03-29T18:00:00.000Z");
+    expect(
+      new Date(endOfNextWorkingDay(slotToMs({ year: 2027, month: 10, day: 29 }, 0))).toISOString(),
+    ).toBe("2027-11-01T19:00:00.000Z");
+  });
+});
+
+describe("referenceLookupValue", () => {
+  test("canonicalizes pasted references to the stored format", () => {
+    expect(referenceLookupValue("97 79-2026-1043")).toBe("97 79-2026-1043");
+    expect(referenceLookupValue("79-2026-1043")).toBe("97 79-2026-1043");
+    expect(referenceLookupValue(" 977920261043 ")).toBe("97 79-2026-1043");
+    expect(referenceLookupValue("97-2026-0001")).toBe("97 97-2026-0001");
+  });
+
+  test("returns null for anything that is not a 10-digit normalized reference", () => {
+    expect(referenceLookupValue("")).toBeNull();
+    expect(referenceLookupValue("abc")).toBeNull();
+    expect(referenceLookupValue("79-2026")).toBeNull();
+    expect(referenceLookupValue("97 79-2026-104")).toBeNull();
   });
 });

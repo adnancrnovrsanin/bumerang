@@ -150,6 +150,12 @@ export function previousWorkingDayStart(dayStartMs: number): number {
   return candidate;
 }
 
+/** Returns 20:00 Belgrade on the next Monday-Friday day strictly after the day containing todayStartMs. */
+export function endOfNextWorkingDay(todayStartMs: number): number {
+  const nextDay = nextWorkingDayStart(belgradeDayStart(todayStartMs));
+  return slotToMs(belgradeDateOf(nextDay), WORKING_END_HOUR, 0);
+}
+
 /** Returns true if targetUtcMs falls on today's Belgrade date or the next working day. */
 export function isTodayOrNextWorkingDay(targetUtcMs: number, nowUtcMs: number): boolean {
   const todayStart = belgradeDayStart(nowUtcMs);
