@@ -12,6 +12,7 @@ import type * as adminRentals from "../adminRentals.js";
 import type * as auth from "../auth.js";
 import type * as catalog from "../catalog.js";
 import type * as counters from "../counters.js";
+import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
@@ -23,11 +24,14 @@ import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentDayAvailability from "../lib/equipmentDayAvailability.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_notificationMessages from "../lib/notificationMessages.js";
+import type * as lib_notify from "../lib/notify.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_reference from "../lib/reference.js";
 import type * as lib_rentalListRead from "../lib/rentalListRead.js";
 import type * as lib_rentalMeta from "../lib/rentalMeta.js";
+import type * as lib_rentalTimeline from "../lib/rentalTimeline.js";
 import type * as lib_reservationRules from "../lib/reservationRules.js";
 import type * as lib_seedAssets from "../lib/seedAssets.js";
 import type * as lib_time from "../lib/time.js";
@@ -35,6 +39,7 @@ import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as reservations from "../reservations.js";
 import type * as seed from "../seed.js";
+import type * as timeEngine from "../timeEngine.js";
 import type * as users from "../users.js";
 
 import type {
@@ -48,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   catalog: typeof catalog;
   counters: typeof counters;
+  crons: typeof crons;
   dashboard: typeof dashboard;
   equipment: typeof equipment;
   files: typeof files;
@@ -59,11 +65,14 @@ declare const fullApi: ApiFromModules<{
   "lib/equipmentDayAvailability": typeof lib_equipmentDayAvailability;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
   "lib/errors": typeof lib_errors;
+  "lib/notificationMessages": typeof lib_notificationMessages;
+  "lib/notify": typeof lib_notify;
   "lib/occupancy": typeof lib_occupancy;
   "lib/pricing": typeof lib_pricing;
   "lib/reference": typeof lib_reference;
   "lib/rentalListRead": typeof lib_rentalListRead;
   "lib/rentalMeta": typeof lib_rentalMeta;
+  "lib/rentalTimeline": typeof lib_rentalTimeline;
   "lib/reservationRules": typeof lib_reservationRules;
   "lib/seedAssets": typeof lib_seedAssets;
   "lib/time": typeof lib_time;
@@ -71,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   "lib/validation": typeof lib_validation;
   reservations: typeof reservations;
   seed: typeof seed;
+  timeEngine: typeof timeEngine;
   users: typeof users;
 }>;
 

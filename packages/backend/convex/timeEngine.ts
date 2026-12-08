@@ -1,0 +1,147 @@
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { type MutationCtx, internalMutation } from "./_generated/server";
+import { notify } from "./lib/notify";
+import { expiryOutcome, pickupNotificationsDue } from "./lib/rentalTimeline";
+
+const HOUR_MS = 3_600_000;
+const EXPIRY_BATCH = 100;
+const WINDOW_BATCH = 200;
+const FALLBACK_EQUIPMENT_NAME = "Oprema";
+
+/**
+ * Sends the pickup notification to every reservation of this unit whose pickup
+ * window is open and whose equipment is free. Returns how many were sent.
+ */
+export async function reevaluateEquipment(
+  ctx: MutationCtx,
+  equipmentId: Id<"equipment">,
+  now: number,
+): Promise<number> {
+  const equipment = await ctx.db.get("equipment", equipmentId);
+  if (equipment === null || equipment.status !== "available") return 0;
+
+  const reserved = await ctx.db
+    .query("rentals")
+    .withIndex("by_equipment_and_state", (q) =>
+      q.eq("equipmentId", equipmentId).eq("state", "reserved"),
+    )
+    .take(50);
+  const activeRental = await ctx.db
+    .query("rentals")
+    .withIndex("by_equipment_and_state", (q) =>
+      q.eq("equipmentId", equipmentId).eq("state", "active"),
+    )
+    .first();
+
+  const due = pickupNotificationsDue({ reserved, activeRental, now });
+  for (const rental of due) {
+    await notify(ctx, {
+      userId: rental.userId,
+      type: "pickup_available",
+      rentalId: rental._id,
+      params: {
+        equipmentName: equipment.name,
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+        nowMs: now,
+      },
+    });
+    await ctx.db.patch("rentals", rental._id, { pickupNotifiedAt: now });
+  }
+  return due.length;
+}
+
+/** One pass of the time engine at `now`: expire unpicked reservations, then open pickup windows. */
+export async function runTick(
+  ctx: MutationCtx,
+  now: number,
+): Promise<{ expired: number; cancelledNotReturned: number; pickupNotified: number }> {
+  let expired = 0;
+  let cancelledNotReturned = 0;
+  let pickupNotified = 0;
+
+  const ended = await ctx.db
+    .query("rentals")
+    .withIndex("by_state_and_reservedEnd", (q) =>
+      q.eq("state", "reserved").lte("reservedEnd", now),
+    )
+    .take(EXPIRY_BATCH);
+
+  for (const row of ended) {
+    const rental = await ctx.db.get("rentals", row._id);
+    if (rental === null || rental.state !== "reserved") continue;
+
+    const earlier = await ctx.db
+      .query("rentals")
+      .withIndex("by_equipment_and_reservedStart", (q) =>
+        q.eq("equipmentId", rental.equipmentId).lt("reservedStart", rental.reservedStart),
+      )
+      .order("desc")
+      .take(20);
+    const predecessor = earlier.find((r) => r.actualStart !== undefined);
+
+    const outcome = expiryOutcome(
+      rental,
+      predecessor?.actualStart === undefined
+        ? null
+        : { actualStart: predecessor.actualStart, actualEnd: predecessor.actualEnd },
+      now,
+    );
+    const equipment = await ctx.db.get("equipment", rental.equipmentId);
+    const params = {
+      equipmentName: equipment?.name ?? FALLBACK_EQUIPMENT_NAME,
+      reservedStart: rental.reservedStart,
+      reservedEnd: rental.reservedEnd,
+      nowMs: now,
+    };
+
+    if (outcome === "expired") {
+      await ctx.db.patch("rentals", rental._id, { state: "expired" });
+      await notify(ctx, {
+        userId: rental.userId,
+        type: "reservation_expired",
+        rentalId: rental._id,
+        params,
+      });
+      expired += 1;
+    } else {
+      await ctx.db.patch("rentals", rental._id, {
+        state: "cancelled",
+        cancelReason: "not_returned",
+      });
+      await notify(ctx, {
+        userId: rental.userId,
+        type: "reservation_cancelled",
+        rentalId: rental._id,
+        params: { ...params, cancelReason: "not_returned" },
+      });
+      cancelledNotReturned += 1;
+    }
+    pickupNotified += await reevaluateEquipment(ctx, rental.equipmentId, now);
+  }
+
+  const opening = await ctx.db
+    .query("rentals")
+    .withIndex("by_state_and_reservedStart", (q) =>
+      q.eq("state", "reserved").lte("reservedStart", now + HOUR_MS),
+    )
+    .take(WINDOW_BATCH);
+  const equipmentIds = new Set<Id<"equipment">>();
+  for (const row of opening) equipmentIds.add(row.equipmentId);
+  for (const equipmentId of equipmentIds) {
+    pickupNotified += await reevaluateEquipment(ctx, equipmentId, now);
+  }
+
+  return { expired, cancelledNotReturned, pickupNotified };
+}
+
+export const tick = internalMutation({
+  args: {},
+  returns: v.object({
+    expired: v.number(),
+    cancelledNotReturned: v.number(),
+    pickupNotified: v.number(),
+  }),
+  handler: (ctx) => runTick(ctx, Date.now()),
+});

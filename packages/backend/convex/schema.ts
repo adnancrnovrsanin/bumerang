@@ -184,8 +184,6 @@ export default defineSchema({
     referenceNumber: v.string(),
     // Monotonic human-facing rental number allocated via counters.
     number: v.number(),
-    // Marked when a preceding active rental overran into this reservation's slot.
-    slotBlockedByPredecessor: v.optional(v.boolean()),
 
     // Notification and reminder timestamps.
     pickupNotifiedAt: v.optional(v.number()),
