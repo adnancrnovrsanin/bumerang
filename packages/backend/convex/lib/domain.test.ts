@@ -11,6 +11,9 @@ import {
   endOfNextWorkingDay,
   formatBelgradeDate,
   formatBelgradeDateTime,
+  formatBelgradeShortDay,
+  formatBelgradeTimeRange,
+  formatNotificationTime,
   formatBelgradeTime,
   formatIsoBelgradeDate,
   isTodayOrNextWorkingDay,
@@ -298,5 +301,31 @@ describe("referenceLookupValue", () => {
     expect(referenceLookupValue("abc")).toBeNull();
     expect(referenceLookupValue("79-2026")).toBeNull();
     expect(referenceLookupValue("97 79-2026-104")).toBeNull();
+  });
+});
+
+describe("notification time labels", () => {
+  test("formats today, yesterday and older dates", () => {
+    const today = belgradeDayStart(slotToMs({ year: 2026, month: 12, day: 7 }, 12));
+    expect(formatNotificationTime(slotToMs({ year: 2026, month: 12, day: 7 }, 12, 53), today)).toBe("Danas, 12:53");
+    expect(formatNotificationTime(slotToMs({ year: 2026, month: 12, day: 6 }, 16, 30), today)).toBe("Juče, 16:30");
+    expect(formatNotificationTime(slotToMs({ year: 2026, month: 11, day: 29 }, 9), today)).toBe("29. 11.");
+  });
+
+  test("uses calendar-day boundaries across DST", () => {
+    // Spring DST: Sunday 2027-03-28 has 23 hours.
+    const springMon = belgradeDayStart(slotToMs({ year: 2027, month: 3, day: 29 }, 12));
+    expect(formatNotificationTime(slotToMs({ year: 2027, month: 3, day: 28 }, 0, 30), springMon)).toBe("Juče, 00:30");
+    expect(formatNotificationTime(slotToMs({ year: 2027, month: 3, day: 27 }, 23, 30), springMon)).toBe("27. 3.");
+    // Autumn DST: Sunday 2026-10-25 has 25 hours.
+    const autumnMon = belgradeDayStart(slotToMs({ year: 2026, month: 10, day: 26 }, 12));
+    expect(formatNotificationTime(slotToMs({ year: 2026, month: 10, day: 25 }, 0, 30), autumnMon)).toBe("Juče, 00:30");
+  });
+
+  test("formats short day and time range", () => {
+    expect(formatBelgradeShortDay(slotToMs({ year: 2026, month: 12, day: 3 }, 10))).toBe("Čet, 3. 12.");
+    expect(
+      formatBelgradeTimeRange(slotToMs({ year: 2026, month: 12, day: 7 }, 9), slotToMs({ year: 2026, month: 12, day: 7 }, 10)),
+    ).toBe("09:00–10:00");
   });
 });

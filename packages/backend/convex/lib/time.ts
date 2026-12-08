@@ -226,3 +226,28 @@ export function parseIsoBelgradeDayStart(iso: string): number | null {
   }
   return slotToMs({ year, month, day }, 0, 0);
 }
+
+const SHORT_WEEKDAYS = ["Ned", "Pon", "Uto", "Sre", "Čet", "Pet", "Sub"] as const;
+
+/** Formats a UTC timestamp as a short Belgrade day, e.g. "Čet, 3. 12.". */
+export function formatBelgradeShortDay(utcMs: number): string {
+  const p = belgradeParts(utcMs);
+  return `${SHORT_WEEKDAYS[p.weekday]}, ${p.day}. ${p.month}.`;
+}
+
+/** Formats a Belgrade time range with an en dash, e.g. "10:00–13:00". */
+export function formatBelgradeTimeRange(startMs: number, endMs: number): string {
+  return `${formatBelgradeTime(startMs)}–${formatBelgradeTime(endMs)}`;
+}
+
+/** Formats a notification timestamp as "Danas, HH:MM", "Juče, HH:MM" or "D. M.". */
+export function formatNotificationTime(createdMs: number, todayStartMs: number): string {
+  if (createdMs >= todayStartMs) {
+    return `Danas, ${formatBelgradeTime(createdMs)}`;
+  }
+  if (createdMs >= addCalendarDays(todayStartMs, -1)) {
+    return `Juče, ${formatBelgradeTime(createdMs)}`;
+  }
+  const p = belgradeParts(createdMs);
+  return `${p.day}. ${p.month}.`;
+}

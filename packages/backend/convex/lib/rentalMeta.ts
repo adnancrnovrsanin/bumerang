@@ -3,7 +3,8 @@
 
 import { isActiveRentalOverdue } from "./availability";
 import type { RentalState } from "./occupancy";
-import { endOfNextWorkingDay } from "./time";
+import { formatDuration, startedMinutes } from "./pricing";
+import { endOfNextWorkingDay, formatBelgradeShortDay, formatBelgradeTimeRange } from "./time";
 
 export type PaymentStatus = "unpaid" | "paid";
 export type PaymentMethod = "card" | "invoice" | "none";
@@ -89,4 +90,27 @@ export function formatEndangeredReservations(count: number): string | null {
     return `Ugrožava ${count} rezervacije`;
   }
   return `Ugrožava ${count} rezervacija`;
+}
+
+export type HistorySummaryInput = {
+  state: "completed" | "closed" | "cancelled" | "expired";
+  reservedStart: number;
+  reservedEnd: number;
+  actualStart?: number;
+  actualEnd?: number;
+};
+
+/** One-line history summary: day and duration for returned rentals, day and reserved range otherwise. */
+export function formatHistorySummary(item: HistorySummaryInput): string {
+  const returned = item.state === "completed" || item.state === "closed";
+  if (returned && item.actualStart !== undefined && item.actualEnd !== undefined) {
+    const base = `${formatBelgradeShortDay(item.actualStart)} · ${formatDuration(
+      startedMinutes(item.actualStart, item.actualEnd),
+    )}`;
+    return item.state === "closed" ? `${base} · zatvorio administrator` : base;
+  }
+  return `${formatBelgradeShortDay(item.reservedStart)} · ${formatBelgradeTimeRange(
+    item.reservedStart,
+    item.reservedEnd,
+  )}`;
 }

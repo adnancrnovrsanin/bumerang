@@ -4,6 +4,7 @@ import {
   PAYMENT_STATUS_LABELS,
   findEndangeredReservations,
   formatEndangeredReservations,
+  formatHistorySummary,
   getRentalOverdueInfo,
 } from "./rentalMeta";
 import { addCalendarDays, slotToMs } from "./time";
@@ -84,4 +85,25 @@ test("formats the Serbian plural and hides zero", () => {
   expect(formatEndangeredReservations(5)).toBe("Ugrožava 5 rezervacija");
   expect(formatEndangeredReservations(11)).toBe("Ugrožava 11 rezervacija");
   expect(formatEndangeredReservations(21)).toBe("Ugrožava 21 rezervaciju");
+});
+
+describe("formatHistorySummary", () => {
+  const d = (day: number, month: number, h: number, m = 0) => slotToMs({ year: 2026, month, day }, h, m);
+
+  test("completed shows day and started duration", () => {
+    expect(
+      formatHistorySummary({ state: "completed", reservedStart: d(3, 12, 9), reservedEnd: d(3, 12, 12), actualStart: d(3, 12, 9, 40), actualEnd: d(3, 12, 12, 50) }),
+    ).toBe("Čet, 3. 12. · 3 h 10 min");
+  });
+
+  test("closed adds the administrator note", () => {
+    expect(
+      formatHistorySummary({ state: "closed", reservedStart: d(26, 11, 10), reservedEnd: d(26, 11, 11), actualStart: d(26, 11, 10), actualEnd: d(26, 11, 11, 50) }),
+    ).toBe("Čet, 26. 11. · 1 h 50 min · zatvorio administrator");
+  });
+
+  test("cancelled and expired show the reserved range", () => {
+    expect(formatHistorySummary({ state: "cancelled", reservedStart: d(30, 11, 12), reservedEnd: d(30, 11, 14) })).toBe("Pon, 30. 11. · 12:00–14:00");
+    expect(formatHistorySummary({ state: "expired", reservedStart: d(27, 11, 9), reservedEnd: d(27, 11, 10) })).toBe("Pet, 27. 11. · 09:00–10:00");
+  });
 });
