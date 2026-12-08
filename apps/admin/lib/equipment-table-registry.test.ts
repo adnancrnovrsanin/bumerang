@@ -7,7 +7,6 @@ import {
   EQUIPMENT_FILTER_TYPES,
   EQUIPMENT_TABLE_COLUMNS,
   parseEquipmentSearchParams,
-  sanitizeReturnPath,
 } from "./equipment-table-registry";
 
 describe("equipment table registry and URL state", () => {
@@ -36,20 +35,5 @@ describe("equipment table registry and URL state", () => {
       buildEquipmentSearchParams({ q: "  Sony  ", tip: "camera", status: "maintenance" }),
       "?q=Sony&tip=camera&status=maintenance",
     );
-  });
-
-  test("sanitizes ?from= return paths against open redirects (review focus #4)", () => {
-    assert.equal(
-      sanitizeReturnPath("/?tip=camera&status=available"),
-      "/?tip=camera&status=available",
-    );
-    assert.equal(sanitizeReturnPath("//evil.example/steal"), "/");
-    assert.equal(sanitizeReturnPath("/\\evil.example"), "/");
-    assert.equal(sanitizeReturnPath("/\t/evil.example"), "/");
-    assert.equal(sanitizeReturnPath("/\n/evil.example"), "/");
-    assert.equal(sanitizeReturnPath("https://evil.example"), "/");
-    assert.equal(sanitizeReturnPath("javascript:alert(1)"), "/");
-    assert.equal(sanitizeReturnPath(""), "/");
-    assert.equal(sanitizeReturnPath(null), "/");
   });
 });

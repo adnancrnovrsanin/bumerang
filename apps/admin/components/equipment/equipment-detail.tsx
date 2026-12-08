@@ -51,7 +51,7 @@ import {
   InspectionDueIndicator,
   MoneyDisplay,
 } from "@/components/kinds/equipment-kinds";
-import { sanitizeReturnPath } from "@/lib/equipment-table-registry";
+import { sanitizeReturnPath } from "@/lib/return-path";
 import { useBelgradeTodayStartMs } from "@/lib/today";
 
 const PREVIEW_LIMIT = 10;

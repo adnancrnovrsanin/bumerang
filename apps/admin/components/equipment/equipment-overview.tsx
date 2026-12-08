@@ -1,13 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import {
   Box,
-  CircleExclamation,
   Clock,
   Magnifier,
   Plus,
@@ -43,6 +41,7 @@ import {
   InspectionDueIndicator,
   MoneyDisplay,
 } from "@/components/kinds/equipment-kinds";
+import { QueryErrorBoundary } from "@/components/query-error-boundary";
 import {
   buildEquipmentSearchParams,
   EQUIPMENT_FILTER_STATUSES,
@@ -225,56 +224,6 @@ function buildColumns(fromQuery: string): DataGridColumn<EquipmentRow>[] {
 
 function getRowId(item: { _id: string }): string {
   return item._id;
-}
-
-class ErrorBoundary extends Component<
-  { children: ReactNode; resetKey: string; onRetry: () => void },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError(): { hasError: boolean } {
-    return { hasError: true };
-  }
-
-  componentDidUpdate(prevProps: { resetKey: string }) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
-    }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="rounded-2xl border border-border bg-surface py-4">
-          <EmptyState size="sm">
-            <EmptyState.Header>
-              <EmptyState.Media variant="icon">
-                <CircleExclamation className="text-danger" aria-hidden="true" />
-              </EmptyState.Media>
-              <EmptyState.Title>Greška pri učitavanju opreme</EmptyState.Title>
-              <EmptyState.Description>
-                Došlo je do greške prilikom preuzimanja podataka sa servera.
-              </EmptyState.Description>
-            </EmptyState.Header>
-            <EmptyState.Content>
-              <Button
-                size="sm"
-                variant="outline"
-                onPress={() => {
-                  this.setState({ hasError: false });
-                  this.props.onRetry();
-                }}
-              >
-                Pokušaj ponovo
-              </Button>
-            </EmptyState.Content>
-          </EmptyState>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
 }
 
 function CountersStrip({ todayStartMs }: { todayStartMs: number }) {
@@ -696,12 +645,14 @@ export function EquipmentOverview() {
         </NextLink>
       </header>
 
-      <ErrorBoundary
+      <QueryErrorBoundary
+        title="Greška pri učitavanju opreme"
+        description="Došlo je do greške prilikom preuzimanja podataka sa servera."
         resetKey={`counters-${retryCounter}`}
         onRetry={() => setRetryCounter((n) => n + 1)}
       >
         <CountersStrip todayStartMs={todayStartMs} />
-      </ErrorBoundary>
+      </QueryErrorBoundary>
 
       <div className="flex flex-col gap-3">
         <div
@@ -857,7 +808,9 @@ export function EquipmentOverview() {
         ) : null}
       </div>
 
-      <ErrorBoundary
+      <QueryErrorBoundary
+        title="Greška pri učitavanju opreme"
+        description="Došlo je do greške prilikom preuzimanja podataka sa servera."
         resetKey={queryResetKey}
         onRetry={() => setRetryCounter((n) => n + 1)}
       >
@@ -869,7 +822,7 @@ export function EquipmentOverview() {
           todayStartMs={todayStartMs}
           onClearFilters={clearAllFilters}
         />
-      </ErrorBoundary>
+      </QueryErrorBoundary>
     </section>
   );
 }
