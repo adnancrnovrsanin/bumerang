@@ -239,3 +239,28 @@ test("processes at most 100 expiries per tick and finishes the rest on the next 
   expect((await tickAt(at(9))).expired).toBe(100);
   expect((await tickAt(at(9, 1))).expired).toBe(1);
 });
+
+test("notifies a nearer reservation created after 50 far-future reservations on the same unit", async () => {
+  const { markoId, ivanaId, sonyId, insertRental, tickAt, allNotifications } = await setup();
+  for (let i = 0; i < 50; i++) {
+    const start = at(8) + (i + 2) * 24 * 3_600_000;
+    await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: start,
+      reservedEnd: start + 3_600_000,
+    });
+  }
+  await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "reserved",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+  });
+  expect(await tickAt(at(9))).toMatchObject({ pickupNotified: 1 });
+  const sent = await allNotifications();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ userId: markoId, type: "pickup_available" });
+});

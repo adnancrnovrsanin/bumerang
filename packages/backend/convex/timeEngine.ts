@@ -21,12 +21,18 @@ export async function reevaluateEquipment(
   const equipment = await ctx.db.get("equipment", equipmentId);
   if (equipment === null || equipment.status !== "available") return 0;
 
-  const reserved = await ctx.db
+  // Read by start time, nearest first: by_equipment_and_state orders by
+  // _creationTime, so with 50+ reservations on a unit the ones that matter now
+  // (the current holder, the window being opened) could fall outside the take.
+  // Rows starting after the window horizon cannot be due or hold the unit now.
+  const nearest = await ctx.db
     .query("rentals")
-    .withIndex("by_equipment_and_state", (q) =>
-      q.eq("equipmentId", equipmentId).eq("state", "reserved"),
+    .withIndex("by_equipment_and_reservedStart", (q) =>
+      q.eq("equipmentId", equipmentId).lte("reservedStart", now + HOUR_MS),
     )
+    .order("desc")
     .take(50);
+  const reserved = nearest.filter((r) => r.state === "reserved");
   const activeRental = await ctx.db
     .query("rentals")
     .withIndex("by_equipment_and_state", (q) =>
