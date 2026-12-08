@@ -492,6 +492,8 @@ function RentalsFilterBar({
   userInput,
   onSearchChange,
   onUserChange,
+  onSearchFocusChange,
+  onUserFocusChange,
   onFacetChange,
   onClearFilters,
   onPruneFilters,
@@ -501,6 +503,8 @@ function RentalsFilterBar({
   userInput: string;
   onSearchChange: (value: string) => void;
   onUserChange: (value: string) => void;
+  onSearchFocusChange: (isFocused: boolean) => void;
+  onUserFocusChange: (isFocused: boolean) => void;
   onFacetChange: (patch: FacetPatch) => void;
   onClearFilters: () => void;
   onPruneFilters: (next: RentalsListFilters) => void;
@@ -537,6 +541,7 @@ function RentalsFilterBar({
           name="q"
           value={searchInput}
           onChange={onSearchChange}
+          onFocusChange={onSearchFocusChange}
         >
           <SearchField.Group>
             <SearchField.SearchIcon />
@@ -551,6 +556,7 @@ function RentalsFilterBar({
           name="korisnik"
           value={userInput}
           onChange={onUserChange}
+          onFocusChange={onUserFocusChange}
         >
           <SearchField.Group>
             <SearchField.SearchIcon />
@@ -708,19 +714,22 @@ export function RentalsOverview() {
   const [userInput, setUserInput] = useState(filters.korisnik);
   const [prevUrlQ, setPrevUrlQ] = useState(filters.q);
   const [prevUrlUser, setPrevUrlUser] = useState(filters.korisnik);
+  const [focusedField, setFocusedField] = useState<TextFilterKey | null>(null);
   const [retryCounter, setRetryCounter] = useState(0);
 
-  // URL values are trimmed; skip the reset when the typed text already matches
-  // so a trailing space the administrator is typing is not swallowed.
+  // Sync URL → input only for a field the administrator is not typing in: while
+  // a field has focus, a URL update is the late echo of our own debounced write,
+  // and resetting would drop the characters typed since. URL values are trimmed,
+  // so also skip the reset when the typed text already matches.
   if (filters.q !== prevUrlQ) {
     setPrevUrlQ(filters.q);
-    if (searchInput.trim() !== filters.q) {
+    if (focusedField !== "q" && searchInput.trim() !== filters.q) {
       setSearchInput(filters.q);
     }
   }
   if (filters.korisnik !== prevUrlUser) {
     setPrevUrlUser(filters.korisnik);
-    if (userInput.trim() !== filters.korisnik) {
+    if (focusedField !== "korisnik" && userInput.trim() !== filters.korisnik) {
       setUserInput(filters.korisnik);
     }
   }
@@ -797,6 +806,39 @@ export function RentalsOverview() {
       }, SEARCH_DEBOUNCE_MS);
     },
     [applyFilters, clearDebounce],
+  );
+
+  const handleTextFocusChange = useCallback(
+    (key: TextFilterKey, isFocused: boolean) => {
+      if (isFocused) {
+        setFocusedField(key);
+        return;
+      }
+      setFocusedField((current) => (current === key ? null : current));
+      // Leaving the field with no write pending: show what the URL holds, in case
+      // it changed (Back/Forward) while the field had focus.
+      if (debounceTimerRef.current === null) {
+        const urlValue = latestFiltersRef.current[key];
+        const typed = latestTextRef.current[key];
+        if (typed.trim() !== urlValue) {
+          latestTextRef.current = { ...latestTextRef.current, [key]: urlValue };
+          if (key === "q") {
+            setSearchInput(urlValue);
+          } else {
+            setUserInput(urlValue);
+          }
+        }
+      }
+    },
+    [],
+  );
+  const handleSearchFocusChange = useCallback(
+    (isFocused: boolean) => handleTextFocusChange("q", isFocused),
+    [handleTextFocusChange],
+  );
+  const handleUserFocusChange = useCallback(
+    (isFocused: boolean) => handleTextFocusChange("korisnik", isFocused),
+    [handleTextFocusChange],
   );
 
   const handleSearchChange = useCallback(
@@ -881,6 +923,8 @@ export function RentalsOverview() {
           userInput={userInput}
           onSearchChange={handleSearchChange}
           onUserChange={handleUserChange}
+          onSearchFocusChange={handleSearchFocusChange}
+          onUserFocusChange={handleUserFocusChange}
           onFacetChange={handleFacetChange}
           onClearFilters={clearAllFilters}
           onPruneFilters={handlePruneFilters}

@@ -592,7 +592,8 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
       <Modal.Backdrop isOpen={isPhotoOpen} onOpenChange={setIsPhotoOpen}>
         <Modal.Container size="full">
           <Modal.Dialog aria-label="Fotografija vraćanja" className="p-0">
-            <Modal.CloseTrigger aria-label="Zatvori fotografiju" />
+            {/* z-10: the relative body comes later in the DOM and would paint over it. */}
+            <Modal.CloseTrigger aria-label="Zatvori fotografiju" className="z-10" />
             <Modal.Body className="relative flex h-full items-center justify-center p-4">
               {photo !== null ? (
                 <div className="relative size-full">
