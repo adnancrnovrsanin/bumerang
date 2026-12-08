@@ -11,6 +11,7 @@ import { belgradeDurationHours, evaluateBookingEligibility } from "./lib/reserva
 import { seedEquipmentPngBytes } from "./lib/seedAssets";
 import { belgradeDayStart } from "./lib/time";
 import schema from "./schema";
+import { runTick } from "./timeEngine";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -49,6 +50,7 @@ describe("seed.seedDev", () => {
       equipmentCreated: 12,
       pickupPointCreated: true,
       rentalsCreated: 10,
+      notificationsCreated: 1,
     });
 
     // Seeded admin signs in and inspects seeded data
@@ -163,6 +165,19 @@ describe("seed.seedDev", () => {
     expect(expired.actualStart).toBeUndefined();
     expect(expired.actualEnd).toBeUndefined();
 
+    const seededNotifications = await t.run(async (ctx) => {
+      const rows = await ctx.db.query("notifications").collect();
+      const users = await ctx.db.query("users").collect();
+      return { rows, markoId: users.find((u) => u.username === "marko_p")?._id };
+    });
+    expect(seededNotifications.rows).toHaveLength(1);
+    expect(seededNotifications.rows[0]).toMatchObject({
+      type: "reservation_expired",
+      title: "Rezervacija je istekla",
+      rentalId: expired._id,
+      userId: seededNotifications.markoId,
+    });
+
     // Every equipment item has a valid PNG in _storage and at least one status-history row
     const storageCheck = await t.run(async (ctx) => {
       const items = await ctx.db.query("equipment").collect();
@@ -198,6 +213,7 @@ describe("seed.seedDev", () => {
       equipmentCreated: 0,
       pickupPointCreated: false,
       rentalsCreated: 0,
+      notificationsCreated: 0,
     });
 
     // Reset mode rebuilds cleanly
@@ -258,6 +274,18 @@ describe("seed.seedDev", () => {
       return files.length;
     });
     expect(storageAfterReset).toBe(14);
+  });
+
+  test("seeded 9004/9005 tick to Otkazano with not_returned", async () => {
+    const t = setup();
+    await t.action(internal.seed.seedDev, {});
+    const rentals = await t.run((ctx) => ctx.db.query("rentals").collect());
+    const r9005 = rentals.find((r) => r.number === 9005)!;
+    await t.run((ctx) => runTick(ctx, r9005.reservedEnd));
+    expect(await t.run((ctx) => ctx.db.get("rentals", r9005._id))).toMatchObject({
+      state: "cancelled",
+      cancelReason: "not_returned",
+    });
   });
 
   test("seedEquipmentPngBytes embeds distinct valid PNGs for every EquipmentType", () => {

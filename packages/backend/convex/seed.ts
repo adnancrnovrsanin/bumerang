@@ -21,6 +21,7 @@ import {
   slotToMs,
 } from "./lib/time";
 import { calculateRentalAmount } from "./lib/pricing";
+import { notify } from "./lib/notify";
 import { formatReferenceNumber } from "./lib/reference";
 import { deleteStorageIfExists } from "./lib/uploads";
 import {
@@ -686,6 +687,41 @@ export const seedRentalItem = internalMutation({
   },
 });
 
+/** Seeds one expired-reservation notification for the rental, unless it already has one. */
+export const seedNotificationItem = internalMutation({
+  args: { referenceNumber: v.string() },
+  returns: v.object({ created: v.boolean() }),
+  handler: async (ctx, args) => {
+    const rental = await ctx.db
+      .query("rentals")
+      .withIndex("by_referenceNumber", (q) => q.eq("referenceNumber", args.referenceNumber))
+      .unique();
+    if (rental === null) {
+      return { created: false };
+    }
+    const existing = await ctx.db
+      .query("notifications")
+      .withIndex("by_user", (q) => q.eq("userId", rental.userId))
+      .take(200);
+    if (existing.some((n) => n.rentalId === rental._id && n.type === "reservation_expired")) {
+      return { created: false };
+    }
+    const equipment = await ctx.db.get("equipment", rental.equipmentId);
+    await notify(ctx, {
+      userId: rental.userId,
+      type: "reservation_expired",
+      rentalId: rental._id,
+      params: {
+        equipmentName: equipment?.name ?? "Oprema",
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+        nowMs: Date.now(),
+      },
+    });
+    return { created: true };
+  },
+});
+
 /** Idempotently seeds dev users, pickup point, 12 equipment items, and 10 rental scenarios. */
 export const seedDev = internalAction({
   args: { reset: v.optional(v.boolean()) },
@@ -695,6 +731,7 @@ export const seedDev = internalAction({
     equipmentCreated: v.number(),
     pickupPointCreated: v.boolean(),
     rentalsCreated: v.number(),
+    notificationsCreated: v.number(),
   }),
   handler: async (ctx, args) => {
     if (args.reset) {
@@ -1031,12 +1068,18 @@ export const seedDev = internalAction({
       }
     }
 
+    const notificationResult: { created: boolean } = await ctx.runMutation(
+      internal.seed.seedNotificationItem,
+      { referenceNumber: formatReferenceNumber(2026, 9010) },
+    );
+
     return {
       adminCreated: adminResult.created,
       usersCreated,
       equipmentCreated,
       pickupPointCreated: pickupResult.created,
       rentalsCreated,
+      notificationsCreated: notificationResult.created ? 1 : 0,
     };
   },
 });

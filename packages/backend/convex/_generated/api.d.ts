@@ -14,6 +14,7 @@ import type * as catalog from "../catalog.js";
 import type * as counters from "../counters.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
+import type * as dev from "../dev.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
 import type * as lib_accounts from "../lib/accounts.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   counters: typeof counters;
   crons: typeof crons;
   dashboard: typeof dashboard;
+  dev: typeof dev;
   equipment: typeof equipment;
   files: typeof files;
   "lib/accounts": typeof lib_accounts;
