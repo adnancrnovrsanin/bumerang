@@ -82,9 +82,17 @@ _Izbegavati_: Prethodni zakupac
 Stanje aktivnog iznajmljivanja koje je prešlo svoj rezervisani kraj; za korisnika u tom stanju kaže se da kasni.
 _Izbegavati_: Kazneni period, blokada
 
+**Ugrožena rezervacija**:
+Rezervacija iste opreme kojoj iznajmljivanje u prekoračenju može da ugrozi termin.
+_Izbegavati_: Rizična rezervacija, blokirana rezervacija
+
 **Status plaćanja**:
 Oznaka izmirenja završenog ili zatvorenog iznajmljivanja: Neplaćeno ili Plaćeno; ne menja stanje iznajmljivanja.
 _Izbegavati_: Stanje duga
+
+**Način plaćanja**:
+Kako je iznajmljivanje izmireno: karticom, predračunom ili bez naplate kada je iznos 0 din.
+_Izbegavati_: Metod plaćanja, tip uplate
 
 **Poziv na broj**:
 Jedinstvena referenca po modelu 97 za jedno iznajmljivanje, dodeljena pri kreiranju rezervacije, preko koje se prepoznaje uplata po predračunu.
