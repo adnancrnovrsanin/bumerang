@@ -45,6 +45,7 @@ import { useBelgradeTodayStartMs } from "@/lib/today";
 const CALENDAR_PATH = "/kalendar";
 const RENTALS_PATH = "/iznajmljivanja";
 const HEADING_ID = "calendar-heading";
+const PERIOD_LABEL_ID = "calendar-period-label";
 
 /** Row labels of the 08:00-20:00 day grid, one per working hour. */
 const HOUR_LABELS = Array.from(
@@ -225,7 +226,7 @@ function DayView({
   return (
     <div
       role="region"
-      aria-labelledby={HEADING_ID}
+      aria-labelledby={`${HEADING_ID} ${PERIOD_LABEL_ID}`}
       tabIndex={0}
       className="max-h-[70vh] overflow-auto rounded-2xl border border-border bg-surface focus-visible:outline-2 focus-visible:outline-focus"
     >
@@ -412,20 +413,24 @@ function CalendarBody({
     equipmentId: selection.equipmentId,
   });
 
+  // Identifies the period and filter a result belongs to: view, first day of the range, oprema.
+  const selectionKey = `${selection.view}|${getCalendarDays(selection.dayStartMs, selection.view)[0]}|${selection.equipmentId ?? ""}`;
+
   const [previous, setPrevious] = useState<{
-    view: RentalCalendarView;
+    key: string;
     payload: CalendarPayload;
   } | null>(null);
   if (result?.status === "ok" && previous?.payload !== result) {
-    setPrevious({ view: selection.view, payload: result });
+    setPrevious({ key: selectionKey, payload: result });
   }
 
-  // Keep the previous period only when it had blocks to keep and the layout is the same;
-  // otherwise an empty or differently shaped result would flash while the next one loads.
+  // Keep the previous result only for a refetch of the same period and filter, and only when it
+  // had rentals to keep. A new day, week or equipment filter shows the loading placeholder so the
+  // old period's blocks never sit under the new toolbar label.
   const isRefetching =
     result === undefined &&
     previous !== null &&
-    previous.view === selection.view &&
+    previous.key === selectionKey &&
     previous.payload.rentals.length > 0;
   const current: CalendarResult | undefined = isRefetching ? previous.payload : result;
 
@@ -660,7 +665,8 @@ export function RentalCalendar() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const todayStartMs = useBelgradeTodayStartMs();
-  const [retryCounter, setRetryCounter] = useState(0);
+  const [filterRetryCounter, setFilterRetryCounter] = useState(0);
+  const [calendarRetryCounter, setCalendarRetryCounter] = useState(0);
 
   const selection = useMemo(
     () => parseRentalCalendarParams(searchParams, todayStartMs),
@@ -781,7 +787,11 @@ export function RentalCalendar() {
             </Tooltip>
           </div>
 
-          <p aria-live="polite" className="min-w-0 text-sm font-medium text-foreground tabular-nums">
+          <p
+            id={PERIOD_LABEL_ID}
+            aria-live="polite"
+            className="min-w-0 text-sm font-medium text-foreground tabular-nums"
+          >
             {periodLabel}
           </p>
 
@@ -800,8 +810,8 @@ export function RentalCalendar() {
           <QueryErrorBoundary
             title="Greška pri učitavanju opreme"
             description="Spisak opreme za filter nije mogao da se preuzme sa servera."
-            resetKey={`filter-${retryCounter}`}
-            onRetry={() => setRetryCounter((n) => n + 1)}
+            resetKey={`filter-${filterRetryCounter}`}
+            onRetry={() => setFilterRetryCounter((n) => n + 1)}
           >
             <CalendarEquipmentFilter
               selection={selection}
@@ -816,11 +826,11 @@ export function RentalCalendar() {
       <QueryErrorBoundary
         title="Greška pri učitavanju kalendara"
         description="Došlo je do greške prilikom preuzimanja podataka sa servera."
-        resetKey={`${calendarQuery}|${retryCounter}`}
-        onRetry={() => setRetryCounter((n) => n + 1)}
+        resetKey={`${calendarQuery}|${calendarRetryCounter}`}
+        onRetry={() => setCalendarRetryCounter((n) => n + 1)}
       >
         <CalendarBody
-          key={retryCounter}
+          key={calendarRetryCounter}
           selection={selection}
           fromQuery={fromQuery}
           onNavigate={pushSelection}
