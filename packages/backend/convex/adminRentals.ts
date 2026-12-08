@@ -12,10 +12,12 @@ import {
 } from "./lib/rentalListRead";
 import { referenceLookupValue } from "./lib/reference";
 import {
+  cancelReasonValidator,
   equipmentStatusValidator,
   equipmentTypeValidator,
   paymentMethodValidator,
   paymentStatusValidator,
+  problemReportStatusValidator,
   rentalStateValidator,
 } from "./schema";
 
@@ -27,6 +29,8 @@ const PER_USER_LIMIT = 100;
 const USER_SEARCH_LIMIT = 10;
 const ENDANGERED_CANDIDATE_LIMIT = 50;
 const EQUIPMENT_OPTIONS_LIMIT = 200;
+const DETAIL_REPORTS_LIMIT = 50;
+const DETAIL_ENDANGERED_LIMIT = 50;
 
 const unknownUserFallback = {
   firstName: "Nepoznat",
@@ -73,6 +77,64 @@ export const AdminRentalListItem = v.object({
   endangeredCount: v.number(),
   user: rentalUserValidator,
   equipment: rentalEquipmentValidator,
+});
+
+/** Full rental detail (W12): the rental, its korisnik, oprema, reports, and endangered reservations. */
+export const AdminRentalDetail = v.object({
+  rental: v.object({
+    _id: v.id("rentals"),
+    number: v.number(),
+    referenceNumber: v.string(),
+    state: rentalStateValidator,
+    reservedStart: v.number(),
+    reservedEnd: v.number(),
+    actualStart: v.optional(v.number()),
+    actualEnd: v.optional(v.number()),
+    pricePerHour: v.number(),
+    finalAmount: v.optional(v.number()),
+    paymentStatus: v.optional(paymentStatusValidator),
+    paymentMethod: v.optional(paymentMethodValidator),
+    paidAt: v.optional(v.number()),
+    overdueSince: v.optional(v.number()),
+    cancelReason: v.optional(cancelReasonValidator),
+    closeNote: v.optional(v.string()),
+  }),
+  user: v.object({
+    _id: v.id("users"),
+    firstName: v.string(),
+    lastName: v.string(),
+    username: v.string(),
+    phone: v.string(),
+    email: v.string(),
+  }),
+  equipment: v.object({
+    _id: v.id("equipment"),
+    name: v.string(),
+    type: equipmentTypeValidator,
+    status: equipmentStatusValidator,
+    photoUrl: v.union(v.string(), v.null()),
+  }),
+  returnPhotoUrls: v.array(v.string()),
+  closedByName: v.union(v.string(), v.null()),
+  endangeredReservations: v.array(
+    v.object({
+      _id: v.id("rentals"),
+      userId: v.id("users"),
+      userName: v.string(),
+      reservedStart: v.number(),
+      reservedEnd: v.number(),
+    }),
+  ),
+  problemReports: v.array(
+    v.object({
+      _id: v.id("problemReports"),
+      _creationTime: v.number(),
+      description: v.string(),
+      status: problemReportStatusValidator,
+      photoUrl: v.union(v.string(), v.null()),
+      reporterName: v.string(),
+    }),
+  ),
 });
 
 const equipmentOptionValidator = v.object({
@@ -216,6 +278,36 @@ function toRentalListRow(doc: Doc<"rentals">): RentalListRow {
     ...(doc.overdueSince !== undefined ? { overdueSince: doc.overdueSince } : {}),
     endangeredCount: 0,
   };
+}
+
+function dedupeById<T extends { _id: string }>(rows: ReadonlyArray<T>): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const row of rows) {
+    if (seen.has(row._id)) {
+      continue;
+    }
+    seen.add(row._id);
+    unique.push(row);
+  }
+  return unique;
+}
+
+async function resolveUserNames(
+  ctx: QueryCtx,
+  userIds: ReadonlyArray<Id<"users">>,
+): Promise<Map<Id<"users">, string>> {
+  const uniqueIds = [...new Set(userIds)];
+  const users = await Promise.all(uniqueIds.map((userId) => ctx.db.get("users", userId)));
+  const names = new Map<Id<"users">, string>();
+  for (let i = 0; i < uniqueIds.length; i++) {
+    const user = users[i];
+    names.set(
+      uniqueIds[i],
+      user !== null ? `${user.firstName} ${user.lastName}` : "Nepoznat korisnik",
+    );
+  }
+  return names;
 }
 
 /** Admin rentals list (W11): active rentals first, then recent rentals, capped at 500. */
@@ -411,5 +503,153 @@ export const equipmentOptions = query({
       .sort((a, b) => a.name.localeCompare(b.name, "sr-Latn-RS"));
 
     return { items };
+  },
+});
+
+/** Admin rental detail (W12); returns null when rentalId is malformed or missing. */
+export const getDetail = query({
+  args: {
+    rentalId: v.string(),
+    todayStartMs: v.number(),
+  },
+  returns: v.union(v.null(), AdminRentalDetail),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const id = ctx.db.normalizeId("rentals", args.rentalId);
+    if (id === null) {
+      return null;
+    }
+
+    const rental = await ctx.db.get("rentals", id);
+    if (rental === null) {
+      return null;
+    }
+
+    const isActive = rental.state === "active";
+
+    const [user, equipment, returnPhotoUrlList, reportDocs, closedByUser, candidates] =
+      await Promise.all([
+        ctx.db.get("users", rental.userId),
+        ctx.db.get("equipment", rental.equipmentId),
+        Promise.all(
+          (rental.returnPhotoIds ?? []).map((photoId) => ctx.storage.getUrl(photoId)),
+        ),
+        ctx.db
+          .query("problemReports")
+          .withIndex("by_rental", (q) => q.eq("rentalId", id))
+          .order("desc")
+          .take(DETAIL_REPORTS_LIMIT),
+        rental.closedBy !== undefined
+          ? ctx.db.get("users", rental.closedBy)
+          : Promise.resolve(null),
+        isActive
+          ? ctx.db
+              .query("rentals")
+              .withIndex("by_equipment_and_state", (q) =>
+                q.eq("equipmentId", rental.equipmentId).eq("state", "reserved"),
+              )
+              .take(DETAIL_ENDANGERED_LIMIT)
+          : Promise.resolve([] as Doc<"rentals">[]),
+      ]);
+
+    const equipmentPhotoUrl =
+      equipment === null ? null : await ctx.storage.getUrl(equipment.photoId);
+
+    const reports = dedupeById(reportDocs);
+    const endangeredReservations = isActive
+      ? findEndangeredReservations(rental, dedupeById(candidates), args.todayStartMs)
+      : [];
+
+    // Report photos and every referenced user name are resolved in one pass.
+    const [reportPhotoUrls, userNames] = await Promise.all([
+      Promise.all(reports.map((report) => ctx.storage.getUrl(report.photoId))),
+      resolveUserNames(ctx, [
+        ...reports.map((report) => report.userId),
+        ...endangeredReservations.map((reservation) => reservation.userId),
+      ]),
+    ]);
+
+    const finalAmount =
+      rental.state === "completed" || rental.state === "closed" ? rental.amount : undefined;
+
+    const userDetail =
+      user === null
+        ? {
+            _id: rental.userId,
+            firstName: "Nepoznat",
+            lastName: "korisnik",
+            username: "",
+            phone: "",
+            email: "",
+          }
+        : {
+            _id: user._id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            username: user.username,
+            phone: user.phone,
+            email: user.email,
+          };
+
+    const equipmentDetail =
+      equipment === null
+        ? {
+            _id: rental.equipmentId,
+            name: "Nepoznata oprema",
+            type: "other" as const,
+            status: "excluded" as const,
+            photoUrl: null,
+          }
+        : {
+            _id: equipment._id,
+            name: equipment.name,
+            type: equipment.type,
+            status: equipment.status,
+            photoUrl: equipmentPhotoUrl,
+          };
+
+    return {
+      rental: {
+        _id: rental._id,
+        number: rental.number,
+        referenceNumber: rental.referenceNumber,
+        state: rental.state,
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+        ...(rental.actualStart !== undefined ? { actualStart: rental.actualStart } : {}),
+        ...(rental.actualEnd !== undefined ? { actualEnd: rental.actualEnd } : {}),
+        pricePerHour: rental.pricePerHour,
+        ...(finalAmount !== undefined ? { finalAmount } : {}),
+        ...(rental.paymentStatus !== undefined ? { paymentStatus: rental.paymentStatus } : {}),
+        ...(rental.paymentMethod !== undefined ? { paymentMethod: rental.paymentMethod } : {}),
+        ...(rental.paidAt !== undefined ? { paidAt: rental.paidAt } : {}),
+        ...(rental.overdueSince !== undefined ? { overdueSince: rental.overdueSince } : {}),
+        ...(rental.cancelReason !== undefined ? { cancelReason: rental.cancelReason } : {}),
+        ...(rental.closeNote !== undefined ? { closeNote: rental.closeNote } : {}),
+      },
+      user: userDetail,
+      equipment: equipmentDetail,
+      returnPhotoUrls: returnPhotoUrlList.filter((url): url is string => url !== null),
+      closedByName:
+        closedByUser !== null
+          ? `${closedByUser.firstName} ${closedByUser.lastName}`
+          : null,
+      endangeredReservations: endangeredReservations.map((reservation) => ({
+        _id: reservation._id,
+        userId: reservation.userId,
+        userName: userNames.get(reservation.userId) ?? "Nepoznat korisnik",
+        reservedStart: reservation.reservedStart,
+        reservedEnd: reservation.reservedEnd,
+      })),
+      problemReports: reports.map((report, index) => ({
+        _id: report._id,
+        _creationTime: report._creationTime,
+        description: report.description,
+        status: report.status,
+        photoUrl: reportPhotoUrls[index] ?? null,
+        reporterName: userNames.get(report.userId) ?? "Nepoznat korisnik",
+      })),
+    };
   },
 });
