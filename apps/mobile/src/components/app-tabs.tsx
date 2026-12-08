@@ -1,3 +1,6 @@
+import { api } from '@bumerang/backend/convex/_generated/api';
+import { formatUnreadBadge } from '@bumerang/backend/convex/lib/notificationMessages';
+import { useConvexAuth, useQuery } from 'convex/react';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useThemeColor } from 'heroui-native';
 import type { JSX } from 'react';
@@ -10,6 +13,10 @@ export default function AppTabs(): JSX.Element {
     'muted',
     'accent',
   ]);
+
+  const { isAuthenticated } = useConvexAuth();
+  const unreadCount = useQuery(api.notifications.unreadCount, isAuthenticated ? {} : 'skip');
+  const badge = formatUnreadBadge(unreadCount ?? 0);
 
   return (
     <NativeTabs
@@ -45,6 +52,7 @@ export default function AppTabs(): JSX.Element {
           sf={{ default: 'bell', selected: 'bell.fill' }}
           md="notifications"
         />
+        <NativeTabs.Trigger.Badge hidden={badge === null}>{badge ?? ''}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="profil">

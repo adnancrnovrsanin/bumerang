@@ -1,11 +1,22 @@
-import { ComingSoonTab } from '@/components/coming-soon-tab';
+import type { ErrorBoundaryProps } from 'expo-router';
+import type { JSX } from 'react';
 
-export default function NotificationsTabScreen() {
+import { RouteErrorView } from '@/components/kinds/reservation-kinds';
+import { NotificationsScreen } from '@/features/notifications/notifications-screen';
+
+/** M10 notifications tab screen. */
+export default function NotificationsTabScreen(): JSX.Element {
+  return <NotificationsScreen />;
+}
+
+/** Route-level recovery UI shown when rendering or subscribing fails unexpectedly. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps): JSX.Element {
   return (
-    <ComingSoonTab
-      title="Obaveštenja"
-      description="Ovde će ti uskoro stizati podsetnici za preuzimanje i vraćanje opreme i važne vesti o tvojim rezervacijama."
-      icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
+    <RouteErrorView
+      title="Nije moguće učitati obaveštenja."
+      fallbackLabel="Katalog"
+      fallbackHref="/"
+      onRetry={() => void retry()}
     />
   );
 }
