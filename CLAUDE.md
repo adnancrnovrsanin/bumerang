@@ -18,6 +18,6 @@ Clients import the API from `@bumerang/backend/convex/_generated/api` and pure d
 ## Documentation
 
 - Domain vocabulary and forbidden synonyms: read `CONTEXT.md` before writing UI copy, errors, or schema names.
-- Architectural trade-offs (pure domain seam & client-passed Belgrade midnight, custom password change, offline mutation gate, one-minute cron time engine and derived expiry outcome): read `docs/adr/` before altering query time args, auth password flows, or client mutation wrappers.
+- Architectural trade-offs (pure domain seam & client-passed Belgrade midnight, custom password change, offline mutation gate, one-minute cron time engine and derived expiry outcome): read `docs/adr/` before altering query time args, auth password flows, client mutation wrappers, or the time engine (cron tick, `reevaluateEquipment` callers).
 - Implemented slice specs as built: `docs/specs/` (S0+S1: `docs/specs/2026-12-06-web-admin-s0-s1.md`, S2: `docs/specs/2026-12-07-mobile-shell-profile-catalog-s2.md`, S3 mobile: `docs/specs/2026-12-07-mobile-reservations-s3.md`, S3 web admin: `docs/specs/2026-12-08-web-admin-rentals-calendar-s3.md`).
 - Full slice roadmap and requirements audit (S4-S9 planning reference): `docs/notes/2026-12-05-requirements-audit.md`.

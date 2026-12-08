@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Every client mutation in `@bumerang/admin` (`apps/admin/lib/connection-gate.ts`) and `@bumerang/mobile` (`apps/mobile/src/lib/connection-gate.ts`) is invoked through `useGuardedMutation` instead of Convex's raw `useMutation`, and mobile sign-in checks `isClientConnected` before calling `signIn`. Before calling Convex, the wrapper synchronously checks `ConvexReactClient.connectionState().isWebSocketConnected` (plus `navigator.onLine` on web, guarded by `Platform.OS === 'web'` in mobile); if disconnected, it throws `OfflineMutationError` (`"Nema veze sa serverom. Akcija nije izvršena."`) without enqueueing the mutation, while `AdminShell` (web admin) and `OfflineBanner` (mobile root layout) display a persistent warning banner.
+Every client mutation in `@bumerang/admin` (`apps/admin/lib/connection-gate.ts`) and `@bumerang/mobile` (`apps/mobile/src/lib/connection-gate.ts`) is invoked through `useGuardedMutation` instead of Convex's raw `useMutation` (the one exception is `notifications.markRead`, see Consequences), and mobile sign-in checks `isClientConnected` before calling `signIn`. Before calling Convex, the wrapper synchronously checks `ConvexReactClient.connectionState().isWebSocketConnected` (plus `navigator.onLine` on web, guarded by `Platform.OS === 'web'` in mobile); if disconnected, it throws `OfflineMutationError` (`"Nema veze sa serverom. Akcija nije izvršena."`) without enqueueing the mutation, while `AdminShell` (web admin) and `OfflineBanner` (mobile root layout) display a persistent warning banner.
 
 ## Considered options
 

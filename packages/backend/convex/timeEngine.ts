@@ -78,14 +78,30 @@ export async function runTick(
     const rental = await ctx.db.get("rentals", row._id);
     if (rental === null || rental.state !== "reserved") continue;
 
-    const earlier = await ctx.db
+    const activeRental = await ctx.db
       .query("rentals")
-      .withIndex("by_equipment_and_reservedStart", (q) =>
-        q.eq("equipmentId", rental.equipmentId).lt("reservedStart", rental.reservedStart),
+      .withIndex("by_equipment_and_state", (q) =>
+        q.eq("equipmentId", rental.equipmentId).eq("state", "active"),
       )
-      .order("desc")
-      .take(20);
-    const predecessor = earlier.find((r) => r.actualStart !== undefined);
+      .first();
+    let predecessor: { actualStart?: number; actualEnd?: number } | undefined;
+    if (
+      activeRental !== null &&
+      activeRental._id !== rental._id &&
+      activeRental.actualStart !== undefined &&
+      activeRental.actualStart < rental.reservedEnd
+    ) {
+      predecessor = activeRental;
+    } else {
+      const earlier = await ctx.db
+        .query("rentals")
+        .withIndex("by_equipment_and_reservedStart", (q) =>
+          q.eq("equipmentId", rental.equipmentId).lt("reservedStart", rental.reservedStart),
+        )
+        .order("desc")
+        .take(20);
+      predecessor = earlier.find((r) => r.actualStart !== undefined);
+    }
 
     const outcome = expiryOutcome(
       rental,

@@ -3,7 +3,7 @@ import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
 import { registerPassword } from "@convex-dev/auth/components/password/test";
 import { registerUsername } from "@convex-dev/auth/components/username/test";
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { formatReferenceNumber } from "./lib/reference";
@@ -98,6 +98,10 @@ async function setup() {
   return { t, asMarko, asIvana, ivanaId, ...ids };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test("list is newest first with isRead and a target derived from the rental state", async () => {
   const { asMarko, asIvana, r1, n1, n2, n3, n4 } = await setup();
   const page = await asMarko.query(api.notifications.list, {
@@ -123,10 +127,14 @@ test("list is newest first with isRead and a target derived from the rental stat
 test("markRead is owner-only and idempotent and unreadCount follows it", async () => {
   const { t, asMarko, asIvana, n1, n2 } = await setup();
   expect(await asMarko.query(api.notifications.unreadCount, {})).toBe(4);
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
   await asMarko.mutation(api.notifications.markRead, { notificationId: n1 });
   const firstReadAt = (await t.run((ctx) => ctx.db.get("notifications", n1)))?.readAt;
   expect(firstReadAt).toBeTypeOf("number");
+  vi.setSystemTime(2_000_000);
   await asMarko.mutation(api.notifications.markRead, { notificationId: n1 });
+  vi.useRealTimers();
   expect((await t.run((ctx) => ctx.db.get("notifications", n1)))?.readAt).toBe(firstReadAt);
   expect(await asMarko.query(api.notifications.unreadCount, {})).toBe(3);
   await expectAppCode(

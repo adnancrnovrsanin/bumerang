@@ -57,7 +57,7 @@ async function setup() {
   const insertRental = (args: {
     userId: Id<"users">;
     equipmentId: Id<"equipment">;
-    state: "reserved" | "completed";
+    state: "reserved" | "completed" | "active" | "cancelled";
     reservedStart: number;
     reservedEnd: number;
     actualStart?: number;
@@ -138,6 +138,39 @@ test("cancels with not_returned when the predecessor held the equipment into the
       body: "Sony Alpha A7 IV · Pon, 7. 12. · 10:00–12:00. Oprema nije vraćena na vreme, pa termin nije mogao da se iskoristi.",
     },
   );
+});
+
+test("an active rental still holding the unit past 20 later reservations makes the next reservation cancelled not_returned", async () => {
+  const { markoId, ivanaId, sonyId, insertRental, tickAt, getRental } = await setup();
+  await insertRental({
+    userId: ivanaId,
+    equipmentId: sonyId,
+    state: "active",
+    reservedStart: at(8),
+    reservedEnd: at(9),
+    actualStart: at(8),
+  });
+  for (let i = 0; i < 21; i += 1) {
+    await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "cancelled",
+      reservedStart: at(9, i),
+      reservedEnd: at(9, i + 1),
+    });
+  }
+  const markoRes = await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "reserved",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+  });
+  expect(await tickAt(at(12))).toMatchObject({ expired: 0, cancelledNotReturned: 1 });
+  expect(await getRental(markoRes)).toMatchObject({
+    state: "cancelled",
+    cancelReason: "not_returned",
+  });
 });
 
 test("two consecutive ticks write one notification per event", async () => {
