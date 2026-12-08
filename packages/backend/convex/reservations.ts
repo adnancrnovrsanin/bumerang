@@ -30,7 +30,8 @@ import {
   pickupWindowStart,
   slotToMs,
 } from "./lib/time";
-import { equipmentTypeValidator } from "./schema";
+import { equipmentTypeValidator, paymentStatusValidator } from "./schema";
+import { reevaluateEquipment } from "./timeEngine";
 
 const USER_ACTIVE_RENTALS_LIMIT = 50;
 const USER_UNPAID_RENTALS_LIMIT = 100;
@@ -472,6 +473,7 @@ export const create = mutation({
       referenceNumber,
       number,
     });
+    await reevaluateEquipment(ctx, equipment._id, now);
 
     return {
       status: "ok" as const,
@@ -682,6 +684,7 @@ export const cancel = mutation({
       state: "cancelled",
       cancelReason: "user",
     });
+    await reevaluateEquipment(ctx, rental.equipmentId, now);
 
     return { status: "ok" as const };
   },
@@ -933,6 +936,8 @@ export const swapEquipment = mutation({
       equipmentId: target._id,
       pricePerHour: target.pricePerHour,
     });
+    await reevaluateEquipment(ctx, rental.equipmentId, now);
+    await reevaluateEquipment(ctx, target._id, now);
 
     const durationHours = belgradeDurationHours(rental.reservedStart, rental.reservedEnd);
     const { newEstimate } = computeSwapEstimate(
@@ -946,5 +951,89 @@ export const swapEquipment = mutation({
       newPricePerHour: target.pricePerHour,
       newEstimatedAmount: newEstimate,
     };
+  },
+});
+
+const HISTORY_STATES = ["completed", "closed", "cancelled", "expired"] as const;
+const HISTORY_PER_STATE_LIMIT = 50;
+const HISTORY_FALLBACK_EQUIPMENT_NAME = "Nepoznata oprema";
+
+const historyItemValidator = v.object({
+  rentalId: v.id("rentals"),
+  equipmentName: v.string(),
+  state: v.union(
+    v.literal("completed"),
+    v.literal("closed"),
+    v.literal("cancelled"),
+    v.literal("expired"),
+  ),
+  reservedStart: v.number(),
+  reservedEnd: v.number(),
+  actualStart: v.optional(v.number()),
+  actualEnd: v.optional(v.number()),
+  amount: v.optional(v.number()),
+  paymentStatus: v.optional(paymentStatusValidator),
+});
+
+/**
+ * Lists the signed-in user's completed, closed, cancelled and expired rentals,
+ * newest first. Actual times, amount and payment status appear only on
+ * completed and closed rentals.
+ */
+export const listHistory = query({
+  args: {},
+  returns: v.array(historyItemValidator),
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+
+    const perState = await Promise.all(
+      HISTORY_STATES.map((state) =>
+        ctx.db
+          .query("rentals")
+          .withIndex("by_user_and_state_and_reservedStart", (q) =>
+            q.eq("userId", user._id).eq("state", state),
+          )
+          .order("desc")
+          .take(HISTORY_PER_STATE_LIMIT),
+      ),
+    );
+    const rentals = perState
+      .flat()
+      .sort((a, b) => b.reservedStart - a.reservedStart || b._creationTime - a._creationTime);
+
+    const equipmentIds = [...new Set(rentals.map((r) => r.equipmentId))];
+    const equipmentDocs = await Promise.all(
+      equipmentIds.map((id) => ctx.db.get("equipment", id)),
+    );
+    const names = new Map(equipmentIds.map((id, i) => [id, equipmentDocs[i]?.name]));
+
+    return rentals.flatMap((rental) => {
+      const state = rental.state;
+      if (
+        state !== "completed" &&
+        state !== "closed" &&
+        state !== "cancelled" &&
+        state !== "expired"
+      ) {
+        return [];
+      }
+      const base = {
+        rentalId: rental._id,
+        equipmentName: names.get(rental.equipmentId) ?? HISTORY_FALLBACK_EQUIPMENT_NAME,
+        state,
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+      };
+      if (state === "cancelled" || state === "expired") return [base];
+      return [
+        {
+          ...base,
+          ...(rental.actualStart !== undefined && { actualStart: rental.actualStart }),
+          ...(rental.actualEnd !== undefined && { actualEnd: rental.actualEnd }),
+          ...(rental.amount !== undefined && { amount: rental.amount }),
+          ...(rental.paymentStatus !== undefined && { paymentStatus: rental.paymentStatus }),
+        },
+      ];
+    });
   },
 });

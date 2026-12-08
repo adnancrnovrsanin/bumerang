@@ -11,6 +11,7 @@ import type { RentalState } from "./lib/occupancy";
 import { formatReferenceNumber, isValidModel97Reference } from "./lib/reference";
 import { addCalendarDays, belgradeDayStart, belgradeHourStart, slotToMs } from "./lib/time";
 import schema from "./schema";
+import { runTick } from "./timeEngine";
 
 const modules = import.meta.glob("./**/*.ts");
 
@@ -1210,5 +1211,199 @@ describe("reservations.listSwapCandidates and swapEquipment", () => {
       reason: "not_upcoming",
       message: "Ovu rezervaciju više nije moguće zameniti.",
     });
+  });
+});
+
+async function readNotifications(t: TestInstance) {
+  return await t.run((ctx) => ctx.db.query("notifications").collect());
+}
+
+describe("reservations re-evaluate pickup inline", () => {
+  test("create inside an open pickup window notifies at once", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 15));
+    const { t, asMarko, markoId, sonyId } = await setupFixture();
+    const created = await asMarko.mutation(api.reservations.create, {
+      equipmentId: sonyId,
+      dayStartMs: belgradeDayStart(slotToMs(MON, 0)),
+      startHour: 11,
+      endHour: 13,
+    });
+    if (created.status !== "ok") throw new Error("expected ok");
+
+    const notifications = await readNotifications(t);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      userId: markoId,
+      type: "pickup_available",
+      rentalId: created.rentalId,
+    });
+  });
+
+  test("cancelling an in-progress reservation frees the unit for the next open window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 15));
+    const { t, asIvana, ivanaId, markoId, sonyId } = await setupFixture();
+    const ivanaRental = await insertRental(t, {
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: slotToMs(MON, 10, 0),
+      reservedEnd: slotToMs(MON, 11, 0),
+      pricePerHour: 450,
+    });
+    await insertRental(t, {
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: slotToMs(MON, 11, 0),
+      reservedEnd: slotToMs(MON, 13, 0),
+      pricePerHour: 450,
+    });
+
+    expect(await asIvana.mutation(api.reservations.cancel, { rentalId: ivanaRental })).toEqual({
+      status: "ok",
+    });
+
+    const notifications = await readNotifications(t);
+    expect(notifications.map((n) => [n.userId, n.type])).toEqual([[markoId, "pickup_available"]]);
+  });
+
+  test("swap notifies on the replacement unit", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 15));
+    const { t, asMarko, ivanaId, markoId, overdueMicId, rodeId } = await setupFixture();
+    await insertRental(t, {
+      userId: ivanaId,
+      equipmentId: overdueMicId,
+      state: "active",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 10, 0),
+      actualStart: slotToMs(MON, 8, 0),
+      overdueSince: slotToMs(MON, 10, 0),
+      pricePerHour: 200,
+    });
+    const markoRental = await insertRental(t, {
+      userId: markoId,
+      equipmentId: overdueMicId,
+      state: "reserved",
+      reservedStart: slotToMs(MON, 10, 0),
+      reservedEnd: slotToMs(MON, 12, 0),
+      pricePerHour: 200,
+    });
+
+    const result = await asMarko.mutation(api.reservations.swapEquipment, {
+      rentalId: markoRental,
+      targetEquipmentId: rodeId,
+    });
+    expect(result.status).toBe("ok");
+
+    const notifications = await readNotifications(t);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({ userId: markoId, type: "pickup_available" });
+    expect(notifications[0].body).toContain("Rode Wireless Pro");
+  });
+
+  test("an expired reservation leaves listUpcoming without new query args", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 15));
+    const { t, asMarko, markoId, sonyId } = await setupFixture();
+    await insertRental(t, {
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: slotToMs(MON, 10, 0),
+      reservedEnd: slotToMs(MON, 11, 0),
+      pricePerHour: 450,
+    });
+    const args = {
+      todayStartMs: belgradeDayStart(slotToMs(MON, 0)),
+      currentHourStartMs: belgradeHourStart(slotToMs(MON, 10, 15)),
+    };
+
+    expect((await asMarko.query(api.reservations.listUpcoming, args)).upcomingCount).toBe(1);
+    await t.run((ctx) => runTick(ctx, slotToMs(MON, 11)));
+    expect((await asMarko.query(api.reservations.listUpcoming, args)).upcomingCount).toBe(0);
+  });
+});
+
+describe("reservations.listHistory", () => {
+  test("returns the four history states newest first with amounts only for finished rentals", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 15));
+    const { t, asMarko, asJelena, markoId, ivanaId, sonyId } = await setupFixture();
+    const nov = (day: number) => ({ year: 2026, month: 11, day });
+    const dec = (day: number) => ({ year: 2026, month: 12, day });
+    const base = { userId: markoId, equipmentId: sonyId, pricePerHour: 450 };
+
+    await insertRental(t, {
+      ...base,
+      state: "completed",
+      reservedStart: slotToMs(dec(3), 9, 0),
+      reservedEnd: slotToMs(dec(3), 13, 0),
+      actualStart: slotToMs(dec(3), 9, 40),
+      actualEnd: slotToMs(dec(3), 12, 50),
+      amount: 950,
+      paymentStatus: "paid",
+    });
+    await insertRental(t, {
+      ...base,
+      state: "closed",
+      reservedStart: slotToMs(nov(26), 9, 0),
+      reservedEnd: slotToMs(nov(26), 11, 0),
+      actualStart: slotToMs(nov(26), 9, 0),
+      actualEnd: slotToMs(nov(26), 11, 0),
+      amount: 900,
+      paymentStatus: "paid",
+    });
+    await insertRental(t, {
+      ...base,
+      state: "cancelled",
+      cancelReason: "user",
+      reservedStart: slotToMs(nov(30), 12, 0),
+      reservedEnd: slotToMs(nov(30), 14, 0),
+    });
+    await insertRental(t, {
+      ...base,
+      state: "expired",
+      reservedStart: slotToMs(nov(27), 9, 0),
+      reservedEnd: slotToMs(nov(27), 10, 0),
+    });
+    await insertRental(t, {
+      ...base,
+      state: "reserved",
+      reservedStart: slotToMs(dec(9), 9, 0),
+      reservedEnd: slotToMs(dec(9), 10, 0),
+    });
+    await insertRental(t, {
+      ...base,
+      state: "active",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 12, 0),
+      actualStart: slotToMs(MON, 8, 0),
+    });
+    await insertRental(t, {
+      ...base,
+      userId: ivanaId,
+      state: "completed",
+      reservedStart: slotToMs(dec(2), 9, 0),
+      reservedEnd: slotToMs(dec(2), 10, 0),
+      actualStart: slotToMs(dec(2), 9, 0),
+      actualEnd: slotToMs(dec(2), 10, 0),
+      amount: 450,
+      paymentStatus: "paid",
+    });
+
+    const history = await asMarko.query(api.reservations.listHistory, {});
+    expect(history.map((h) => h.state)).toEqual(["completed", "cancelled", "expired", "closed"]);
+    expect(history[0]).toMatchObject({
+      equipmentName: "Sony Alpha A7 IV",
+      amount: 950,
+      paymentStatus: "paid",
+    });
+    expect(history[1]).not.toHaveProperty("amount");
+    expect(history[1]).not.toHaveProperty("actualStart");
+    expect(await asJelena.query(api.reservations.listHistory, {})).toEqual([]);
+    await expectAppCode(t.query(api.reservations.listHistory, {}), "UNAUTHENTICATED");
   });
 });
