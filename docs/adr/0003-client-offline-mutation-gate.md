@@ -10,5 +10,5 @@ Every client mutation in `@bumerang/admin` (`apps/admin/lib/connection-gate.ts`)
 
 ## Consequences
 
-- New client mutations in `@bumerang/admin` and `@bumerang/mobile` must use `useGuardedMutation` rather than calling `useMutation` directly.
+- New client mutations in `@bumerang/admin` and `@bumerang/mobile` (including S3 `reservations.create`, `reservations.cancel`, and `reservations.swapEquipment`) must use `useGuardedMutation` rather than calling `useMutation` directly.
 - Forms preserve user input on `OfflineMutationError` and surface the exact Serbian message in an alert banner.
