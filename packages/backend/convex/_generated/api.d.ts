@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as adminRentals from "../adminRentals.js";
 import type * as auth from "../auth.js";
 import type * as catalog from "../catalog.js";
 import type * as counters from "../counters.js";
@@ -25,6 +26,8 @@ import type * as lib_errors from "../lib/errors.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_reference from "../lib/reference.js";
+import type * as lib_rentalListRead from "../lib/rentalListRead.js";
+import type * as lib_rentalMeta from "../lib/rentalMeta.js";
 import type * as lib_reservationRules from "../lib/reservationRules.js";
 import type * as lib_seedAssets from "../lib/seedAssets.js";
 import type * as lib_time from "../lib/time.js";
@@ -41,6 +44,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adminRentals: typeof adminRentals;
   auth: typeof auth;
   catalog: typeof catalog;
   counters: typeof counters;
@@ -58,6 +62,8 @@ declare const fullApi: ApiFromModules<{
   "lib/occupancy": typeof lib_occupancy;
   "lib/pricing": typeof lib_pricing;
   "lib/reference": typeof lib_reference;
+  "lib/rentalListRead": typeof lib_rentalListRead;
+  "lib/rentalMeta": typeof lib_rentalMeta;
   "lib/reservationRules": typeof lib_reservationRules;
   "lib/seedAssets": typeof lib_seedAssets;
   "lib/time": typeof lib_time;
