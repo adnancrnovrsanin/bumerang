@@ -123,11 +123,27 @@ const SKELETON_COLUMNS: DataGridColumn<SkeletonRow>[] = RENTALS_TABLE_COLUMNS.ma
   },
 }));
 
-/** Serbian day plural: 1 dan, 2 dana, 5 dana, 21 dan. */
+/** Picks the Serbian plural form: one (1, 21), few (2–4, 22–24), many (0, 5–20, 25). */
+function pluralSr(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return one;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return few;
+  }
+  return many;
+}
+
+/** Serbian day count: 1 dan, 2 dana, 5 dana, 21 dan. */
 function formatDays(days: number): string {
-  const mod10 = days % 10;
-  const mod100 = days % 100;
-  return mod10 === 1 && mod100 !== 11 ? `${days} dan` : `${days} dana`;
+  return `${days} ${pluralSr(days, "dan", "dana", "dana")}`;
+}
+
+/** "Prikazano 1 iznajmljivanje", "Prikazano 2 iznajmljivanja", "Prikazano 21 iznajmljivanje". */
+function formatShownRentals(count: number): string {
+  return `Prikazano ${count} ${pluralSr(count, "iznajmljivanje", "iznajmljivanja", "iznajmljivanja")}`;
 }
 
 /** How long a returned rental has waited for payment: minutes/hours under a day, whole days after. */
@@ -317,9 +333,12 @@ function RentalsTableSection({
     setPrevious(result);
   }
 
-  const isFirstLoad = result === undefined && previous === undefined;
-  const isRefetching = result === undefined && previous !== undefined;
-  const current = result ?? previous;
+  // Keep old rows only when there were rows to keep; an empty previous result
+  // would otherwise flash the empty state for the new filters while loading.
+  const isRefetching =
+    result === undefined && previous !== undefined && previous.items.length > 0;
+  const isFirstLoad = result === undefined && !isRefetching;
+  const current = isRefetching ? previous : result;
   const items = current?.items ?? EMPTY_ITEMS;
   const truncated = current?.truncated ?? false;
 
@@ -336,7 +355,7 @@ function RentalsTableSection({
     if (rows.length === 0) {
       return hasActiveFilters ? "Nema rezultata za izabrane filtere." : "Nema iznajmljivanja.";
     }
-    return `Prikazano ${rows.length} iznajmljivanja.`;
+    return `${formatShownRentals(rows.length)}.`;
   }, [hasActiveFilters, isFirstLoad, isRefetching, rows.length]);
 
   const renderEmptyState = useCallback(() => {
@@ -388,7 +407,7 @@ function RentalsTableSection({
     !isFirstLoad && rows.length > 0 ? (
       <>
         <span className="text-sm text-muted tabular-nums">
-          Prikazano {rows.length} iznajmljivanja
+          {formatShownRentals(rows.length)}
         </span>
         {truncated ? (
           <span className="flex items-start gap-2 text-sm text-muted">
@@ -691,13 +710,19 @@ export function RentalsOverview() {
   const [prevUrlUser, setPrevUrlUser] = useState(filters.korisnik);
   const [retryCounter, setRetryCounter] = useState(0);
 
+  // URL values are trimmed; skip the reset when the typed text already matches
+  // so a trailing space the administrator is typing is not swallowed.
   if (filters.q !== prevUrlQ) {
     setPrevUrlQ(filters.q);
-    setSearchInput(filters.q);
+    if (searchInput.trim() !== filters.q) {
+      setSearchInput(filters.q);
+    }
   }
   if (filters.korisnik !== prevUrlUser) {
     setPrevUrlUser(filters.korisnik);
-    setUserInput(filters.korisnik);
+    if (userInput.trim() !== filters.korisnik) {
+      setUserInput(filters.korisnik);
+    }
   }
 
   const debounceTimerRef = useRef<number | null>(null);
@@ -740,12 +765,21 @@ export function RentalsOverview() {
       } else {
         setUserInput(nextValue);
       }
+      const hadPendingWrite = debounceTimerRef.current !== null;
       clearDebounce();
 
       const trimmed = nextValue.trim();
       if (trimmed.length === 0) {
-        if (latestFiltersRef.current[key].length > 0) {
-          applyFilters({ ...latestFiltersRef.current, [key]: "" }, "replace");
+        // Flush instead of dropping: a pending write may hold the other field's text.
+        if (hadPendingWrite || latestFiltersRef.current[key].length > 0) {
+          applyFilters(
+            {
+              ...latestFiltersRef.current,
+              q: latestTextRef.current.q.trim(),
+              korisnik: latestTextRef.current.korisnik.trim(),
+            },
+            "replace",
+          );
         }
         return;
       }
