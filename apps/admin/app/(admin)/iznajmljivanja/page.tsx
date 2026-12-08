@@ -1,6 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/coming-soon-page";
+import { RentalsOverview } from "@/components/rentals/rentals-overview";
 
+// This route reads the session and redirects on it, so navigating here blocks
+// on the server by design (see the Next.js guide "Authentication with Cache
+// Components").
 export const instant = false;
 
 export const metadata: Metadata = {
@@ -9,9 +13,8 @@ export const metadata: Metadata = {
 
 export default function IznajmljivanjaPage() {
   return (
-    <ComingSoonPage
-      title="Iznajmljivanja"
-      description="Pregled aktivnih i završenih iznajmljivanja, kašnjenja i evidencija uplata po profakturi biće dostupni uskoro."
-    />
+    <Suspense>
+      <RentalsOverview />
+    </Suspense>
   );
 }
