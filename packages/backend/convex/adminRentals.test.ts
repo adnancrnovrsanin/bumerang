@@ -6,11 +6,43 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { belgradeDayStart } from "./lib/time";
+import {
+  addCalendarDays,
+  belgradeDayStart,
+  belgradeParts,
+  calendarDaysBetween,
+  isWorkingDay,
+  nextWorkingDayStart,
+  previousWorkingDayStart,
+} from "./lib/time";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 const TODAY = belgradeDayStart(Date.now());
+
+function firstWeekendDayOnOrAfter(dayStartMs: number): number {
+  let day = dayStartMs;
+  while (isWorkingDay(day)) {
+    day = addCalendarDays(day, 1);
+  }
+  return day;
+}
+
+function workDaysAhead(dayStartMs: number, count: number): number {
+  let day = dayStartMs;
+  for (let i = 0; i < count; i++) {
+    day = nextWorkingDayStart(day);
+  }
+  return day;
+}
+
+function workDaysBehind(dayStartMs: number, count: number): number {
+  let day = dayStartMs;
+  for (let i = 0; i < count; i++) {
+    day = previousWorkingDayStart(day);
+  }
+  return day;
+}
 
 async function expectAppCode(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ data: { code } });
@@ -36,15 +68,24 @@ async function setupSeed() {
     throw new Error("sign-in failed");
   }
 
-  const canonId = await t.run(async (ctx) => {
-    const canon = await ctx.db
-      .query("equipment")
-      .withIndex("by_qrCode", (q) => q.eq("qrCode", "bumerang:eq:seed000000000002"))
-      .unique();
+  const { canonId, sonyId } = await t.run(async (ctx) => {
+    const [canon, sony] = await Promise.all([
+      ctx.db
+        .query("equipment")
+        .withIndex("by_qrCode", (q) => q.eq("qrCode", "bumerang:eq:seed000000000002"))
+        .unique(),
+      ctx.db
+        .query("equipment")
+        .withIndex("by_qrCode", (q) => q.eq("qrCode", "bumerang:eq:seed000000000001"))
+        .unique(),
+    ]);
     if (canon === null) {
       throw new Error("seeded Canon equipment is missing");
     }
-    return canon._id;
+    if (sony === null) {
+      throw new Error("seeded Sony equipment is missing");
+    }
+    return { canonId: canon._id, sonyId: sony._id };
   });
 
   const { rentalIds, markoId, adminId } = await t.run(async (ctx) => {
@@ -70,21 +111,30 @@ async function setupSeed() {
     asAdmin: t.withIdentity(sessionIdentity(adminSignIn.tokens)),
     asMarko: t.withIdentity(sessionIdentity(markoSignIn.tokens)),
     canonId,
+    sonyId,
     rentalIds,
     markoId,
     adminId,
   };
 }
 
-test("rejects anonymous and regular users from both queries", async () => {
+test("rejects anonymous and regular users from the admin queries", async () => {
   const { t, asAdmin, asMarko } = await setupSeed();
   await expectAppCode(t.query(api.adminRentals.list, { todayStartMs: TODAY }), "UNAUTHENTICATED");
   await expectAppCode(t.query(api.adminRentals.equipmentOptions, {}), "UNAUTHENTICATED");
+  await expectAppCode(
+    t.query(api.adminRentals.calendar, { dayStartMs: TODAY, view: "day" }),
+    "UNAUTHENTICATED",
+  );
   await expectAppCode(
     asMarko.query(api.adminRentals.list, { todayStartMs: TODAY }),
     "FORBIDDEN",
   );
   await expectAppCode(asMarko.query(api.adminRentals.equipmentOptions, {}), "FORBIDDEN");
+  await expectAppCode(
+    asMarko.query(api.adminRentals.calendar, { dayStartMs: TODAY, view: "day" }),
+    "FORBIDDEN",
+  );
   expect((await asAdmin.query(api.adminRentals.equipmentOptions, {})).items).toHaveLength(12);
 });
 
@@ -232,4 +282,91 @@ test("returns cancelled and expired details and attaches reports only to the mat
     todayStartMs: TODAY,
   });
   expect(expired?.rental.state).toBe("expired");
+});
+
+test("rejects non-midnight dayStartMs with invalid_day", async () => {
+  const { asAdmin } = await setupSeed();
+  const nextDay = nextWorkingDayStart(TODAY);
+  expect(
+    await asAdmin.query(api.adminRentals.calendar, {
+      dayStartMs: nextDay + 60_000,
+      view: "day",
+    }),
+  ).toEqual({ status: "invalid_day" });
+});
+
+test("renders the next working day with its reserved rentals and equipment", async () => {
+  const { asAdmin, rentalIds } = await setupSeed();
+  const day = nextWorkingDayStart(TODAY);
+  const result = await asAdmin.query(api.adminRentals.calendar, { dayStartMs: day, view: "day" });
+  expect(result.status).toBe("ok");
+  if (result.status !== "ok") return;
+  expect(result.rangeStartMs).toBe(day);
+  expect(result.rangeEndMs).toBe(addCalendarDays(day, 1));
+  expect(result.isWorkingDay).toBe(true);
+  expect(result.days).toEqual([{ dayStartMs: day, isWorkingDay: true }]);
+  expect(result.equipment.map((e) => e.name)).toEqual([
+    "Rode Wireless Pro",
+    "Sony Alpha A7 IV",
+  ]);
+  expect(result.rentals.filter((r) => r.state === "reserved").map((r) => r._id).sort())
+    .toEqual([rentalIds[9001], rentalIds[9002], rentalIds[9005]].sort());
+  expect(result.rentals.some((r) => r._id === rentalIds[9004])).toBe(true);
+  expect(result.truncated).toBe(false);
+});
+
+test("returns Monday-Friday for a weekend week selection and an empty weekend day", async () => {
+  const { asAdmin } = await setupSeed();
+  const saturday = firstWeekendDayOnOrAfter(nextWorkingDayStart(TODAY));
+  const weekendDay = await asAdmin.query(api.adminRentals.calendar, {
+    dayStartMs: saturday,
+    view: "day",
+  });
+  expect(weekendDay).toMatchObject({ status: "ok", isWorkingDay: false, rentals: [], equipment: [] });
+
+  const week = await asAdmin.query(api.adminRentals.calendar, {
+    dayStartMs: saturday,
+    view: "week",
+  });
+  expect(week.status).toBe("ok");
+  if (week.status !== "ok") return;
+  expect(calendarDaysBetween(week.rangeStartMs, week.rangeEndMs)).toBe(5);
+  expect(week.days).toHaveLength(5);
+  expect(
+    week.days.every(
+      (d) => isWorkingDay(d.dayStartMs) && belgradeParts(d.dayStartMs).weekday >= 1 && belgradeParts(d.dayStartMs).weekday <= 5,
+    ),
+  ).toBe(true);
+});
+
+test("filters by equipment and hides cancelled and expired rentals", async () => {
+  const { asAdmin, sonyId, rentalIds } = await setupSeed();
+  const day = nextWorkingDayStart(TODAY);
+  const filtered = await asAdmin.query(api.adminRentals.calendar, {
+    dayStartMs: day,
+    view: "day",
+    equipmentId: sonyId,
+  });
+  expect(filtered.status).toBe("ok");
+  if (filtered.status !== "ok") return;
+  expect(filtered.equipment.map((e) => e.name)).toEqual(["Sony Alpha A7 IV"]);
+  expect(filtered.rentals.every((r) => r.equipmentId === sonyId)).toBe(true);
+
+  const cancelledDay = workDaysAhead(TODAY, 3);
+  const cancelledView = await asAdmin.query(api.adminRentals.calendar, {
+    dayStartMs: cancelledDay,
+    view: "day",
+  });
+  expect(cancelledView.status).toBe("ok");
+  if (cancelledView.status !== "ok") return;
+  expect(cancelledView.rentals.some((r) => r._id === rentalIds[9009])).toBe(false);
+
+  const expiredDay = workDaysBehind(TODAY, 2);
+  const expiredView = await asAdmin.query(api.adminRentals.calendar, {
+    dayStartMs: expiredDay,
+    view: "day",
+  });
+  expect(expiredView.status).toBe("ok");
+  if (expiredView.status !== "ok") return;
+  expect(expiredView.rentals.some((r) => r._id === rentalIds[9010])).toBe(false);
 });

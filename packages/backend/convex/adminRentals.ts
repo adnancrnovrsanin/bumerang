@@ -12,6 +12,12 @@ import {
 } from "./lib/rentalListRead";
 import { referenceLookupValue } from "./lib/reference";
 import {
+  addCalendarDays,
+  belgradeDayStart,
+  belgradeParts,
+  isWorkingDay,
+} from "./lib/time";
+import {
   cancelReasonValidator,
   equipmentStatusValidator,
   equipmentTypeValidator,
@@ -31,6 +37,10 @@ const ENDANGERED_CANDIDATE_LIMIT = 50;
 const EQUIPMENT_OPTIONS_LIMIT = 200;
 const DETAIL_REPORTS_LIMIT = 50;
 const DETAIL_ENDANGERED_LIMIT = 50;
+// W13 shows at most 500 rentals per period and always includes every active
+// rental, so an overdue rental is never hidden by the range read.
+const CALENDAR_RECENT_LIMIT = 500;
+const CALENDAR_ACTIVE_LIMIT = 100;
 
 const unknownUserFallback = {
   firstName: "Nepoznat",
@@ -135,6 +145,44 @@ export const AdminRentalDetail = v.object({
       reporterName: v.string(),
     }),
   ),
+});
+
+/** One calendar block (W13): the rental plus the korisnik name shown on it. */
+export const CalendarRental = v.object({
+  _id: v.id("rentals"),
+  userId: v.id("users"),
+  userName: v.string(),
+  equipmentId: v.id("equipment"),
+  state: rentalStateValidator,
+  reservedStart: v.number(),
+  reservedEnd: v.number(),
+  actualStart: v.optional(v.number()),
+  actualEnd: v.optional(v.number()),
+  overdueSince: v.optional(v.number()),
+});
+
+/** Day or week calendar payload (W13). */
+export const AdminCalendar = v.object({
+  status: v.literal("ok"),
+  rangeStartMs: v.number(),
+  rangeEndMs: v.number(),
+  isWorkingDay: v.boolean(),
+  days: v.array(
+    v.object({
+      dayStartMs: v.number(),
+      isWorkingDay: v.boolean(),
+    }),
+  ),
+  equipment: v.array(
+    v.object({
+      _id: v.id("equipment"),
+      name: v.string(),
+      type: equipmentTypeValidator,
+      status: equipmentStatusValidator,
+    }),
+  ),
+  rentals: v.array(CalendarRental),
+  truncated: v.boolean(),
 });
 
 const equipmentOptionValidator = v.object({
@@ -650,6 +698,147 @@ export const getDetail = query({
         photoUrl: reportPhotoUrls[index] ?? null,
         reporterName: userNames.get(report.userId) ?? "Nepoznat korisnik",
       })),
+    };
+  },
+});
+
+/**
+ * Reservation calendar (W13): one Belgrade day or its Monday-Friday week, with
+ * every active rental plus the period's non-cancelled, non-expired rentals.
+ */
+export const calendar = query({
+  args: {
+    dayStartMs: v.number(),
+    view: v.union(v.literal("day"), v.literal("week")),
+    equipmentId: v.optional(v.string()),
+  },
+  returns: v.union(v.object({ status: v.literal("invalid_day") }), AdminCalendar),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const dayStartMs = args.dayStartMs;
+    if (!Number.isFinite(dayStartMs) || belgradeDayStart(dayStartMs) !== dayStartMs) {
+      return { status: "invalid_day" as const };
+    }
+
+    const weekday = belgradeParts(dayStartMs).weekday;
+    const daysInView = args.view === "day" ? 1 : 5;
+    const rangeStartMs =
+      args.view === "day"
+        ? dayStartMs
+        : addCalendarDays(dayStartMs, -(weekday === 0 ? 6 : weekday - 1));
+    const days = Array.from({ length: daysInView }, (_, index) => {
+      const start = addCalendarDays(rangeStartMs, index);
+      return { dayStartMs: start, isWorkingDay: isWorkingDay(start) };
+    });
+    const rangeEndMs = addCalendarDays(rangeStartMs, daysInView);
+    const selectedIsWorkingDay = isWorkingDay(dayStartMs);
+
+    // A weekend day has no reservations; the week view still shows Monday-Friday.
+    if (args.view === "day" && !selectedIsWorkingDay) {
+      return {
+        status: "ok" as const,
+        rangeStartMs,
+        rangeEndMs,
+        isWorkingDay: false,
+        days,
+        equipment: [],
+        rentals: [],
+        truncated: false,
+      };
+    }
+
+    const normalizedEquipmentId =
+      args.equipmentId !== undefined
+        ? ctx.db.normalizeId("equipment", args.equipmentId)
+        : null;
+    // The client prunes a stale equipment filter once its options load.
+    if (args.equipmentId !== undefined && normalizedEquipmentId === null) {
+      return {
+        status: "ok" as const,
+        rangeStartMs,
+        rangeEndMs,
+        isWorkingDay: selectedIsWorkingDay,
+        days,
+        equipment: [],
+        rentals: [],
+        truncated: false,
+      };
+    }
+
+    const recentRead =
+      normalizedEquipmentId !== null
+        ? ctx.db
+            .query("rentals")
+            .withIndex("by_equipment_and_reservedStart", (q) =>
+              q
+                .eq("equipmentId", normalizedEquipmentId)
+                .gte("reservedStart", rangeStartMs)
+                .lt("reservedStart", rangeEndMs),
+            )
+            .take(CALENDAR_RECENT_LIMIT)
+        : ctx.db
+            .query("rentals")
+            .withIndex("by_reservedStart", (q) =>
+              q.gte("reservedStart", rangeStartMs).lt("reservedStart", rangeEndMs),
+            )
+            .take(CALENDAR_RECENT_LIMIT);
+    const activeRead = ctx.db
+      .query("rentals")
+      .withIndex("by_state_and_reservedStart", (q) => q.eq("state", "active"))
+      .take(CALENDAR_ACTIVE_LIMIT);
+
+    const [recent, active] = await Promise.all([recentRead, activeRead]);
+
+    const visibleRows = dedupeById([...active, ...recent]).filter(
+      (doc) =>
+        doc.state !== "cancelled" &&
+        doc.state !== "expired" &&
+        (normalizedEquipmentId === null || doc.equipmentId === normalizedEquipmentId),
+    );
+
+    const equipmentIds = new Set<Id<"equipment">>();
+    for (const doc of visibleRows) {
+      equipmentIds.add(doc.equipmentId);
+    }
+    if (normalizedEquipmentId !== null) {
+      equipmentIds.add(normalizedEquipmentId);
+    }
+
+    const [userNames, equipmentDocs] = await Promise.all([
+      resolveUserNames(
+        ctx,
+        visibleRows.map((doc) => doc.userId),
+      ),
+      Promise.all([...equipmentIds].map((equipmentId) => ctx.db.get("equipment", equipmentId))),
+    ]);
+
+    const equipment = equipmentDocs
+      .filter((doc): doc is Doc<"equipment"> => doc !== null)
+      .map((doc) => ({ _id: doc._id, name: doc.name, type: doc.type, status: doc.status }))
+      .sort((a, b) => a.name.localeCompare(b.name, "sr-Latn-RS"));
+
+    return {
+      status: "ok" as const,
+      rangeStartMs,
+      rangeEndMs,
+      isWorkingDay: selectedIsWorkingDay,
+      days,
+      equipment,
+      rentals: visibleRows.map((doc) => ({
+        _id: doc._id,
+        userId: doc.userId,
+        userName: userNames.get(doc.userId) ?? "Nepoznat korisnik",
+        equipmentId: doc.equipmentId,
+        state: doc.state,
+        reservedStart: doc.reservedStart,
+        reservedEnd: doc.reservedEnd,
+        ...(doc.actualStart !== undefined ? { actualStart: doc.actualStart } : {}),
+        ...(doc.actualEnd !== undefined ? { actualEnd: doc.actualEnd } : {}),
+        ...(doc.overdueSince !== undefined ? { overdueSince: doc.overdueSince } : {}),
+      })),
+      truncated:
+        recent.length === CALENDAR_RECENT_LIMIT || active.length === CALENDAR_ACTIVE_LIMIT,
     };
   },
 });
