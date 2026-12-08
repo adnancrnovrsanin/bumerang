@@ -197,3 +197,22 @@ test("marks reservations endangered by an active overdue rental", () => {
   assert.equal(blocks.find((b) => b.rentalId === "risk")?.isEndangered, true);
   assert.equal(blocks.some((b) => b.rentalId === "active"), false);
 });
+
+test("lays out lanes per equipment column, not across the whole day", () => {
+  const rows = [
+    { _id: "a1", userId: "u1", userName: "Marko", equipmentId: "e1", state: "reserved" as const, reservedStart: slotToMs(MON, 9, 0), reservedEnd: slotToMs(MON, 11, 0) },
+    { _id: "a2", userId: "u2", userName: "Ivana", equipmentId: "e1", state: "reserved" as const, reservedStart: slotToMs(MON, 10, 0), reservedEnd: slotToMs(MON, 12, 0) },
+    { _id: "b1", userId: "u3", userName: "Jelena", equipmentId: "e2", state: "reserved" as const, reservedStart: slotToMs(MON, 9, 0), reservedEnd: slotToMs(MON, 11, 0) },
+  ];
+  const blocks = buildCalendarDayBlocks({
+    rentals: rows,
+    dayStartMs: slotToMs(MON, 0),
+    nowMs: slotToMs(MON, 8, 0),
+    todayStartMs: slotToMs(MON, 0),
+    endangeredIds: new Set(),
+  });
+  assert.deepEqual(
+    blocks.map((b) => [b.rentalId, b.lane, b.laneCount]).sort(),
+    [["a1", 0, 2], ["a2", 1, 2], ["b1", 0, 1]],
+  );
+});

@@ -284,11 +284,23 @@ export function buildCalendarDayBlocks(params: {
     const interval = getCalendarBlockInterval(rental, dayStartMs, nowMs);
     return interval === null ? [] : [{ rental, ...interval }];
   });
+  // Each equipment unit is its own column, so lanes are laid out per unit.
+  const byEquipment = new Map<string, typeof placed>();
+  for (const p of placed) {
+    const group = byEquipment.get(p.rental.equipmentId);
+    if (group) {
+      group.push(p);
+    } else {
+      byEquipment.set(p.rental.equipmentId, [p]);
+    }
+  }
   const layout = new Map(
-    layoutCalendarBlocks(
-      placed.map((p) => ({ id: p.rental._id, startMs: p.startMs, endMs: p.endMs })),
-      dayStartMs,
-    ).map((item) => [item.id, item]),
+    [...byEquipment.values()].flatMap((group) =>
+      layoutCalendarBlocks(
+        group.map((p) => ({ id: p.rental._id, startMs: p.startMs, endMs: p.endMs })),
+        dayStartMs,
+      ).map((item) => [item.id, item] as const),
+    ),
   );
   return placed
     .map(({ rental, startMs, endMs }) => {
