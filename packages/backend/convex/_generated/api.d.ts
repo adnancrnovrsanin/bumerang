@@ -37,6 +37,7 @@ import type * as lib_seedAssets from "../lib/seedAssets.js";
 import type * as lib_time from "../lib/time.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
+import type * as notifications from "../notifications.js";
 import type * as reservations from "../reservations.js";
 import type * as seed from "../seed.js";
 import type * as timeEngine from "../timeEngine.js";
@@ -78,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   "lib/time": typeof lib_time;
   "lib/uploads": typeof lib_uploads;
   "lib/validation": typeof lib_validation;
+  notifications: typeof notifications;
   reservations: typeof reservations;
   seed: typeof seed;
   timeEngine: typeof timeEngine;
