@@ -1,8 +1,8 @@
 import type { JSX } from 'react';
 
-import { ReservationsListScreen } from '@/features/reservations/reservations-list-screen';
+import { ReservationsTabScreen } from '@/features/reservations/reservations-tab-screen';
 
-/** M9 upcoming reservations tab screen. */
-export default function ReservationsTabScreen(): JSX.Element {
-  return <ReservationsListScreen />;
+/** Rezervacije tab: Predstojeće | Istorija. */
+export default function ReservationsRoute(): JSX.Element {
+  return <ReservationsTabScreen />;
 }

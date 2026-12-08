@@ -182,7 +182,7 @@ function ReservationCard({
  * M9 upcoming reservations tab screen: displays chronological upcoming reservations,
  * pickup window indicators, predecessor-late replacement/cancellation actions, and empty/loading states.
  */
-export function ReservationsListScreen(): JSX.Element {
+export function ReservationsListScreen({ header }: { header: JSX.Element }): JSX.Element {
   const { todayStartMs, currentHourStartMs } = useBelgradeClock();
   const insets = useSafeAreaInsets();
   const [defaultForeground, mutedColor] = useThemeColor(['default-foreground', 'muted']);
@@ -194,10 +194,8 @@ export function ReservationsListScreen(): JSX.Element {
   });
 
   const headerElement = (
-    <View className="gap-1 pb-1" style={{ paddingTop: insets.top + 12 }}>
-      <Typography type="h2" accessibilityRole="header">
-        Rezervacije
-      </Typography>
+    <View className="gap-3 pb-1">
+      {header}
       {result !== undefined ? (
         <Typography type="body-sm" color="muted" className="tabular-nums">
           {`${result.upcomingCount} od najviše ${result.maxUpcoming} predstojećih`}
