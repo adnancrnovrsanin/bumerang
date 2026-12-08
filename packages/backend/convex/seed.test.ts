@@ -48,7 +48,7 @@ describe("seed.seedDev", () => {
       usersCreated: 3,
       equipmentCreated: 12,
       pickupPointCreated: true,
-      rentalsCreated: 6,
+      rentalsCreated: 10,
     });
 
     // Seeded admin signs in and inspects seeded data
@@ -85,12 +85,16 @@ describe("seed.seedDev", () => {
     });
 
     const seededRentals = await t.run(async (ctx) => ctx.db.query("rentals").collect());
-    expect(seededRentals).toHaveLength(6);
+    expect(seededRentals).toHaveLength(10);
     for (const r of seededRentals) {
       expect(isValidModel97Reference(r.referenceNumber)).toBe(true);
     }
     expect(seededRentals.filter((r) => r.state === "reserved")).toHaveLength(3);
-    expect(seededRentals.filter((r) => r.state === "completed")).toHaveLength(2);
+    expect(seededRentals.filter((r) => r.state === "active")).toHaveLength(1);
+    expect(seededRentals.filter((r) => r.state === "completed")).toHaveLength(3);
+    expect(seededRentals.filter((r) => r.state === "closed")).toHaveLength(1);
+    expect(seededRentals.filter((r) => r.state === "cancelled")).toHaveLength(1);
+    expect(seededRentals.filter((r) => r.state === "expired")).toHaveLength(1);
     const earlyCompleted = seededRentals.find((r) => r.number === 9003);
     expect(earlyCompleted).toBeDefined();
     expect(earlyCompleted?.state).toBe("completed");
@@ -125,6 +129,39 @@ describe("seed.seedDev", () => {
       message:
         "Imaš neplaćeno iznajmljivanje starije od 7 dana (240 din). Plati ga da bi rezervisao.",
     });
+
+    const returnedPaid = seededRentals.find((r) => r.number === 9007)!;
+    expect(returnedPaid).toMatchObject({
+      state: "completed",
+      paymentStatus: "paid",
+      paymentMethod: "card",
+      amount: 975,
+    });
+    expect(returnedPaid.actualEnd! - returnedPaid.reservedEnd).toBe(10 * 60_000);
+    expect(returnedPaid.returnPhotoIds).toHaveLength(2);
+    expect(returnedPaid.paidAt).toBeGreaterThan(returnedPaid.actualEnd!);
+
+    const closedPaid = seededRentals.find((r) => r.number === 9008)!;
+    expect(closedPaid).toMatchObject({
+      state: "closed",
+      paymentStatus: "paid",
+      paymentMethod: "invoice",
+      amount: 1470,
+    });
+    expect(closedPaid.closeNote).toBe(
+      "Oprema je vraćena 90 minuta posle rezervisanog termina; uplata je evidentirana po predračunu.",
+    );
+    expect(closedPaid.closedBy).toBeDefined();
+    expect(closedPaid.paidAt).toBeGreaterThan(closedPaid.reservedEnd);
+
+    const cancelled = seededRentals.find((r) => r.number === 9009)!;
+    expect(cancelled).toMatchObject({ state: "cancelled", cancelReason: "user" });
+    expect(cancelled.reservedStart).toBeGreaterThan(Date.now());
+
+    const expired = seededRentals.find((r) => r.number === 9010)!;
+    expect(expired.state).toBe("expired");
+    expect(expired.actualStart).toBeUndefined();
+    expect(expired.actualEnd).toBeUndefined();
 
     // Every equipment item has a valid PNG in _storage and at least one status-history row
     const storageCheck = await t.run(async (ctx) => {
@@ -167,7 +204,7 @@ describe("seed.seedDev", () => {
     const resetRun = await t.action(internal.seed.seedDev, { reset: true });
     expect(resetRun.equipmentCreated).toBe(12);
     expect(resetRun.pickupPointCreated).toBe(true);
-    expect(resetRun.rentalsCreated).toBe(6);
+    expect(resetRun.rentalsCreated).toBe(10);
   });
 
   test("restores existing admin password and leaves zero orphaned _storage blobs on idempotent or reset runs", async () => {
@@ -211,16 +248,16 @@ describe("seed.seedDev", () => {
       }
       return { storageCount: files.length, nonAvailableHistoryCounts };
     });
-    expect(storageAfterIdempotent.storageCount).toBe(12);
+    expect(storageAfterIdempotent.storageCount).toBe(14);
     expect(storageAfterIdempotent.nonAvailableHistoryCounts).toEqual([2, 2, 2]);
 
-    // Reset cleans up old _storage blobs before reseeding 12 new ones
+    // Reset cleans up old _storage blobs before reseeding 14 new ones
     await t.action(internal.seed.seedDev, { reset: true });
     const storageAfterReset = await t.run(async (ctx) => {
       const files = await ctx.db.system.query("_storage").collect();
       return files.length;
     });
-    expect(storageAfterReset).toBe(12);
+    expect(storageAfterReset).toBe(14);
   });
 
   test("seedEquipmentPngBytes embeds distinct valid PNGs for every EquipmentType", () => {

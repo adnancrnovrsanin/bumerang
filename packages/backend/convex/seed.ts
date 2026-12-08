@@ -35,8 +35,10 @@ import {
   usernameError,
 } from "./lib/validation";
 import {
+  cancelReasonValidator,
   equipmentStatusValidator,
   equipmentTypeValidator,
+  paymentMethodValidator,
   paymentStatusValidator,
   rentalStateValidator,
   roleValidator,
@@ -620,6 +622,12 @@ export const seedRentalItem = internalMutation({
     amount: v.optional(v.number()),
     overdueSince: v.optional(v.number()),
     paymentStatus: v.optional(paymentStatusValidator),
+    paymentMethod: v.optional(paymentMethodValidator),
+    paidAt: v.optional(v.number()),
+    returnPhotoIds: v.optional(v.array(v.id("_storage"))),
+    closeNote: v.optional(v.string()),
+    closedBy: v.optional(v.id("users")),
+    cancelReason: v.optional(cancelReasonValidator),
   },
   returns: v.object({
     rentalId: v.id("rentals"),
@@ -633,6 +641,9 @@ export const seedRentalItem = internalMutation({
       )
       .unique();
     if (existing !== null) {
+      for (const photoId of args.returnPhotoIds ?? []) {
+        await deleteStorageIfExists(ctx, photoId);
+      }
       return { rentalId: existing._id, created: false };
     }
 
@@ -661,13 +672,21 @@ export const seedRentalItem = internalMutation({
       ...(args.amount !== undefined ? { amount: args.amount } : {}),
       ...(args.overdueSince !== undefined ? { overdueSince: args.overdueSince } : {}),
       ...(args.paymentStatus !== undefined ? { paymentStatus: args.paymentStatus } : {}),
+      ...(args.paymentMethod !== undefined ? { paymentMethod: args.paymentMethod } : {}),
+      ...(args.paidAt !== undefined ? { paidAt: args.paidAt } : {}),
+      ...(args.returnPhotoIds !== undefined
+        ? { returnPhotoIds: args.returnPhotoIds }
+        : {}),
+      ...(args.closeNote !== undefined ? { closeNote: args.closeNote } : {}),
+      ...(args.closedBy !== undefined ? { closedBy: args.closedBy } : {}),
+      ...(args.cancelReason !== undefined ? { cancelReason: args.cancelReason } : {}),
     });
 
     return { rentalId, created: true };
   },
 });
 
-/** Idempotently seeds dev users, pickup point, 12 equipment items, and 6 rental scenarios. */
+/** Idempotently seeds dev users, pickup point, 12 equipment items, and 10 rental scenarios. */
 export const seedDev = internalAction({
   args: { reset: v.optional(v.boolean()) },
   returns: v.object({
@@ -752,7 +771,9 @@ export const seedDev = internalAction({
       "bumerang:eq:seed000000000001",
       "bumerang:eq:seed000000000002",
       "bumerang:eq:seed000000000003",
+      "bumerang:eq:seed000000000006",
       "bumerang:eq:seed000000000008",
+      "bumerang:eq:seed000000000011",
     ];
     const rentalUsernames = ["marko_p", "ivana_i", "jelena_j"];
     const lookup: {
@@ -788,7 +809,9 @@ export const seedDev = internalAction({
     const sony = requireEq("bumerang:eq:seed000000000001");
     const canon = requireEq("bumerang:eq:seed000000000002");
     const rode = requireEq("bumerang:eq:seed000000000003");
+    const lenovo = requireEq("bumerang:eq:seed000000000006");
     const manfrotto = requireEq("bumerang:eq:seed000000000008");
+    const shureMv7 = requireEq("bumerang:eq:seed000000000011");
     const markoId = requireUser("marko_p");
     const ivanaId = requireUser("ivana_i");
     const jelenaId = requireUser("jelena_j");
@@ -796,6 +819,49 @@ export const seedDev = internalAction({
     const todayDate = belgradeDateOf(now);
     const nextWorkDate = belgradeDateOf(nextWorkingDayStart(todayStart));
     const prevWorkDate = belgradeDateOf(previousWorkingDayStart(todayStart));
+
+    const twoWorkDaysAgo = previousWorkingDayStart(previousWorkingDayStart(todayStart));
+    const fourWorkDaysAgo = previousWorkingDayStart(
+      previousWorkingDayStart(previousWorkingDayStart(previousWorkingDayStart(todayStart))),
+    );
+    const threeWorkDaysAhead = nextWorkingDayStart(
+      nextWorkingDayStart(nextWorkingDayStart(todayStart)),
+    );
+
+    const returnedDate = belgradeDateOf(twoWorkDaysAgo);
+    const returnedStart = slotToMs(returnedDate, 9, 0);
+    const returnedReservedEnd = slotToMs(returnedDate, 11, 0);
+    const returnedActualEnd = slotToMs(returnedDate, 11, 10);
+    const returnedAmount = calculateRentalAmount(
+      sony.pricePerHour,
+      returnedStart,
+      returnedActualEnd,
+    ).amount;
+    const returnedPaidAt = slotToMs(returnedDate, 12, 0);
+
+    const closedDate = belgradeDateOf(fourWorkDaysAgo);
+    const closedStart = slotToMs(closedDate, 12, 0);
+    const closedReservedEnd = slotToMs(closedDate, 14, 0);
+    const closedActualEnd = slotToMs(closedDate, 15, 30);
+    const closedAmount = calculateRentalAmount(
+      canon.pricePerHour,
+      closedStart,
+      closedActualEnd,
+    ).amount;
+    const closedPaidAt = slotToMs(belgradeDateOf(addCalendarDays(fourWorkDaysAgo, 1)), 9, 0);
+
+    const cancelledDate = belgradeDateOf(threeWorkDaysAhead);
+    const cancelledStart = slotToMs(cancelledDate, 16, 0);
+    const cancelledEnd = slotToMs(cancelledDate, 18, 0);
+
+    const expiredStart = slotToMs(returnedDate, 15, 0);
+    const expiredEnd = slotToMs(returnedDate, 17, 0);
+
+    const returnPhotoBytes = seedEquipmentPngBytes("camera");
+    const returnPhotoIds: Id<"_storage">[] = [
+      await ctx.storage.store(new Blob([returnPhotoBytes], { type: "image/png" })),
+      await ctx.storage.store(new Blob([returnPhotoBytes], { type: "image/png" })),
+    ];
 
     const earlyToday = isWorkingDay(todayDate) && now > slotToMs(todayDate, 9, 0);
     const earlyDate = earlyToday ? todayDate : prevWorkDate;
@@ -894,6 +960,63 @@ export const seedDev = internalAction({
         actualEnd: oldUnpaidEnd,
         amount: oldUnpaidAmount,
         paymentStatus: "unpaid" as const,
+      },
+      {
+        userId: markoId,
+        equipmentId: sony.equipmentId,
+        state: "completed" as const,
+        reservedStart: returnedStart,
+        reservedEnd: returnedReservedEnd,
+        pricePerHour: sony.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9007),
+        number: 9007,
+        actualStart: returnedStart,
+        actualEnd: returnedActualEnd,
+        amount: returnedAmount,
+        paymentStatus: "paid" as const,
+        paymentMethod: "card" as const,
+        paidAt: returnedPaidAt,
+        returnPhotoIds,
+      },
+      {
+        userId: ivanaId,
+        equipmentId: canon.equipmentId,
+        state: "closed" as const,
+        reservedStart: closedStart,
+        reservedEnd: closedReservedEnd,
+        pricePerHour: canon.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9008),
+        number: 9008,
+        actualStart: closedStart,
+        actualEnd: closedActualEnd,
+        amount: closedAmount,
+        paymentStatus: "paid" as const,
+        paymentMethod: "invoice" as const,
+        paidAt: closedPaidAt,
+        closeNote:
+          "Oprema je vraćena 90 minuta posle rezervisanog termina; uplata je evidentirana po predračunu.",
+        closedBy: adminResult.userId,
+      },
+      {
+        userId: jelenaId,
+        equipmentId: shureMv7.equipmentId,
+        state: "cancelled" as const,
+        reservedStart: cancelledStart,
+        reservedEnd: cancelledEnd,
+        pricePerHour: shureMv7.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9009),
+        number: 9009,
+        cancelReason: "user" as const,
+      },
+      {
+        userId: markoId,
+        equipmentId: lenovo.equipmentId,
+        state: "expired" as const,
+        reservedStart: expiredStart,
+        reservedEnd: expiredEnd,
+        pricePerHour: lenovo.pricePerHour,
+        referenceNumber: formatReferenceNumber(2026, 9010),
+        number: 9010,
       },
     ];
 
