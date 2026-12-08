@@ -58,3 +58,6 @@ next-env.d.ts
 
 # Lucy working artifacts (specs, plans, runs, notes, gates)
 .lucy/
+
+# Claude Code worktrees (local isolation, never committed)
+/.claude/worktrees/
