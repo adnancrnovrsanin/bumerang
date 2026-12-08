@@ -101,3 +101,17 @@ _Izbegavati_: Broj fakture, broj transakcije
 **Prijava problema**:
 Korisnički izveštaj sa opisom i fotografijom o oštećenju ili nedostajućem primerku, u stanju Nova ili Obrađena (sa odlukom bez mera, na održavanje ili isključiti); sama prijava ne menja status opreme.
 _Izbegavati_: Tiket, reklamacija, incident
+
+**Slobodna oprema**:
+Primerak koji u datom trenutku nema aktivno iznajmljivanje niti drugu rezervaciju čiji je termin u toku; samo slobodna oprema može da se preuzme i samo za nju stiže obaveštenje da je preuzimanje moguće.
+_Izbegavati_: Dostupna oprema (Dostupna je status opreme)
+
+### Obaveštenja i istorija
+
+**Obaveštenje**:
+Poruka sistema korisniku o događaju u vezi sa njegovom rezervacijom, iznajmljivanjem ili uplatom, sa tekstom i vremenom; ostaje u listi u aplikaciji i nepročitano je dok ga korisnik ne otvori.
+_Izbegavati_: Notifikacija, poruka, alert
+
+**Istorija**:
+Stavke korisnika koje više nisu u toku, u stanjima Završeno, Zatvoreno, Otkazano i Isteklo.
+_Izbegavati_: Arhiva, prošle rezervacije

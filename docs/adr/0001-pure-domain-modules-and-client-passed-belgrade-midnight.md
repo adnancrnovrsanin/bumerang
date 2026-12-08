@@ -2,7 +2,7 @@
 
 Status: accepted
 
-All Bumerang domain rules (`time`, `pricing`, `occupancy`, `reference`, `validation`, `equipmentMeta`, `errors`, `availability`, `reservationRules`) live in `packages/backend/convex/lib/` with zero Convex imports so `@bumerang/backend`, `@bumerang/admin`, and `@bumerang/mobile` share one source of truth. `time.ts` implements the deterministic EU DST rule for `Europe/Belgrade` directly instead of relying on `Intl.DateTimeFormat` so calendar math behaves identically across Convex V8, Node, and React Native runtimes.
+All Bumerang domain rules (`time`, `pricing`, `occupancy`, `reference`, `validation`, `equipmentMeta`, `errors`, `availability`, `reservationRules`, `rentalTimeline`, `notificationMessages`) live in `packages/backend/convex/lib/` with zero Convex imports so `@bumerang/backend`, `@bumerang/admin`, and `@bumerang/mobile` share one source of truth. `time.ts` implements the deterministic EU DST rule for `Europe/Belgrade` directly instead of relying on `Intl.DateTimeFormat` so calendar math behaves identically across Convex V8, Node, and React Native runtimes.
 
 Convex queries never call `Date.now()`; clients compute `todayStartMs` (Belgrade midnight UTC ms) and, when hourly granularity is needed, `currentHourStartMs` (Belgrade start of the current hour via `belgradeHourStart`) from `lib/time.ts` and pass them as query arguments.
 
