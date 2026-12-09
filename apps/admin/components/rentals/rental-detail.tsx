@@ -45,6 +45,7 @@ import {
   type RentalState,
 } from "@/lib/rental-list";
 import { sanitizeReturnPath } from "@/lib/return-path";
+import { RentalCloseDialog } from "@/components/rentals/rental-close-dialog";
 import { formatLateWarningLabel } from "@/lib/rental-close";
 import { useBelgradeTodayStartMs } from "@/lib/today";
 
@@ -176,6 +177,7 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
 
   const [showAllReports, setShowAllReports] = useState(false);
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
+  const [isCloseOpen, setIsCloseOpen] = useState(false);
   const [photo, setPhoto] = useState<{ url: string; index: number } | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -269,6 +271,11 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
           <RentalStateChip state={rental.state} />
           {overdue !== null ? <OverdueIndicator overdueMs={overdue.overdueMs} /> : null}
           {showEndangered ? <EndangeredIndicator count={endangeredReservations.length} /> : null}
+          {overdue?.kind === "active" ? (
+            <Button variant="danger" onPress={() => setIsCloseOpen(true)}>
+              Zatvori iznajmljivanje
+            </Button>
+          ) : null}
         </div>
 
         <Card className="p-4">
@@ -592,6 +599,13 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
           ) : null}
         </aside>
       </div>
+
+      <RentalCloseDialog
+        rentalId={rentalId}
+        isOpen={isCloseOpen}
+        onOpenChange={setIsCloseOpen}
+        onClosed={() => headingRef.current?.focus({ preventScroll: true })}
+      />
 
       <Modal.Backdrop isOpen={isPhotoOpen} onOpenChange={setIsPhotoOpen}>
         <Modal.Container size="full">
