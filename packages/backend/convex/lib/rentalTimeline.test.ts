@@ -103,9 +103,13 @@ describe("equipmentNoticesDue", () => {
     expect(due(rows, null, at(11, 30))).toEqual([["running", "pickup_available"], ["warned", "predecessor_returned"]]);
   });
   test("returned notice once, never after the term ends, never while someone holds the unit", () => {
-    expect(due([res("a", at(11), at(13), { lateWarnedAt: at(10), predecessorReturnedNotifiedAt: at(11) })], null, at(11, 30))).toEqual([]);
+    expect(due([res("a", at(11), at(13), { lateWarnedAt: at(10), predecessorReturnedNotifiedAt: at(11), pickupNotifiedAt: at(11) })], null, at(11, 30))).toEqual([]);
     expect(due([res("a", at(11), at(13), { lateWarnedAt: at(10) })], null, at(13))).toEqual([]);
     expect(due([res("a", at(14), at(16), { lateWarnedAt: at(10) })], holder({ reservedEnd: at(15) }), at(11))).toEqual([]);
+  });
+  test("a plain returned notice does not suppress the later pickup notice", () => {
+    const rows = [res("a", at(11), at(13), { lateWarnedAt: at(10), predecessorReturnedNotifiedAt: at(10, 30) })];
+    expect(due(rows, null, at(11, 30))).toEqual([["a", "pickup_available"]]);
   });
   test("plain pickup_available is unchanged without warnings", () => {
     expect(due([res("x", at(12), at(14))], null, at(11, 30))).toEqual([["x", "pickup_available"]]);

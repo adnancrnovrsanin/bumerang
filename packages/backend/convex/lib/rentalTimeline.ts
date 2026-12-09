@@ -141,19 +141,9 @@ export function equipmentNoticesDue<T extends NoticeCandidate>(p: {
     }
   }
 
-  // A returned notice stamped while the pickup window was already open carried the pickup
-  // notice with it, so those rows get no separate pickup_available.
   const mergedIds = new Set(
     out.filter((n) => n.kind === "predecessor_returned_pickup").map((n) => n.rental._id),
   );
-  for (const r of rows) {
-    if (
-      r.predecessorReturnedNotifiedAt !== undefined &&
-      r.predecessorReturnedNotifiedAt >= pickupWindowStart(r.reservedStart)
-    ) {
-      mergedIds.add(r._id);
-    }
-  }
   for (const r of pickupNotificationsDue({ reserved: rows, activeRental, now })) {
     if (!mergedIds.has(r._id)) out.push({ rental: r, kind: "pickup_available" });
   }
