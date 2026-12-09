@@ -9,6 +9,7 @@ import {
   Clock,
   Magnifier,
   Plus,
+  QrCode,
   ShieldCheck,
   TriangleExclamation,
   Xmark,
@@ -639,10 +640,16 @@ export function EquipmentOverview() {
             Katalog opreme, statusi dostupnosti i raspored redovnih kontrola.
           </p>
         </div>
-        <NextLink href="/oprema/dodaj" className={buttonVariants({ variant: "primary" })}>
-          <Plus className="size-4" aria-hidden="true" />
-          Dodaj opremu
-        </NextLink>
+        <div className="flex flex-wrap gap-2">
+          <NextLink href="/oprema/mesto/qr" className={buttonVariants({ variant: "outline" })}>
+            <QrCode className="size-4" aria-hidden="true" />
+            QR kod mesta
+          </NextLink>
+          <NextLink href="/oprema/dodaj" className={buttonVariants({ variant: "primary" })}>
+            <Plus className="size-4" aria-hidden="true" />
+            Dodaj opremu
+          </NextLink>
+        </div>
       </header>
 
       <QueryErrorBoundary

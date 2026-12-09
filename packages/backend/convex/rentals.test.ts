@@ -1134,3 +1134,21 @@ describe("rentals.reportProblem", () => {
     expect(await t.run((ctx) => ctx.db.system.get("_storage", bad))).toBeNull();
   });
 });
+
+describe("pickupPoints.get", () => {
+  test("returns the place to an admin only, or null when none exists", async () => {
+    const { t, asAdmin, asMarko } = await setupFixture();
+    expect(await asAdmin.query(api.pickupPoints.get, {})).toMatchObject({
+      name: "Mesto za preuzimanje i vraćanje — ETF Lab 1",
+      qrCode: PLACE_QR,
+    });
+    await expectAppError(asMarko.query(api.pickupPoints.get, {}), { code: "FORBIDDEN" });
+    await expectAppError(t.query(api.pickupPoints.get, {}), { code: "UNAUTHENTICATED" });
+    await t.run(async (ctx) => {
+      for (const point of await ctx.db.query("pickupPoints").take(10)) {
+        await ctx.db.delete("pickupPoints", point._id);
+      }
+    });
+    expect(await asAdmin.query(api.pickupPoints.get, {})).toBeNull();
+  });
+});
