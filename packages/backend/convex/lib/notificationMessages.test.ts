@@ -40,3 +40,27 @@ test("formatNewNotificationsLabel", () => {
   expect([0, 1, 2, 4, 5, 11, 14, 21, 22].map(formatNewNotificationsLabel)).toEqual(
     [null, "1 novo", "2 nova", "4 nova", "5 novih", "11 novih", "14 novih", "21 novo", "22 nova"]);
 });
+test("rental_started", () => {
+  expect(notificationContent("rental_started", { ...base, nowMs: slotToMs(MON, 9, 40), actualStart: slotToMs(MON, 9, 40) })).toEqual({
+    title: "Iznajmljivanje je počelo",
+    body: "Sony Alpha A7 IV je kod tebe od 09:40. Rezervisani kraj je 13:00.",
+  });
+  expect(() => notificationContent("rental_started", { ...base, nowMs: 0 })).toThrow("Nedostaje vreme preuzimanja");
+});
+test("end_reminder with and without the extension offer", () => {
+  expect(notificationContent("end_reminder", { ...base, nowMs: slotToMs(MON, 12), extendUntil: slotToMs(MON, 15) })).toEqual({
+    title: "Još sat vremena",
+    body: "Sony Alpha A7 IV vraćaš do 13:00 na mesto za preuzimanje i vraćanje. Možeš da produžiš do 15:00.",
+  });
+  expect(notificationContent("end_reminder", { ...base, nowMs: slotToMs(MON, 12), extendUntil: null }).body)
+    .toBe("Sony Alpha A7 IV vraćaš do 13:00 na mesto za preuzimanje i vraćanje.");
+});
+test("rental_completed with an amount and with 0 din", () => {
+  expect(notificationContent("rental_completed", { ...base, nowMs: slotToMs(MON, 12, 50), actualStart: slotToMs(MON, 9, 40), actualEnd: slotToMs(MON, 12, 50), amount: 950 })).toEqual({
+    title: "Iznajmljivanje je završeno",
+    body: "Sony Alpha A7 IV · 09:40–12:50 · 3 h 10 min. Iznos: 950 din.",
+  });
+  expect(notificationContent("rental_completed", { ...base, nowMs: slotToMs(MON, 10), actualStart: slotToMs(MON, 10), actualEnd: slotToMs(MON, 10), amount: 0 }).body)
+    .toBe("Sony Alpha A7 IV · 10:00–10:00 · 0 min. Iznos: 0 din, nemaš šta da platiš.");
+  expect(() => notificationContent("rental_completed", { ...base, nowMs: 0, actualStart: 0 })).toThrow("Nedostaje obračun završetka");
+});

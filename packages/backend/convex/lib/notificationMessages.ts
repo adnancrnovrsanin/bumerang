@@ -1,12 +1,24 @@
 // Pure notification copy and display formatters (Serbian Latin, informal "ti").
 // Zero Convex imports so the backend time engine and mobile import this directly.
 
-import { belgradeDayStart, formatBelgradeShortDay, formatBelgradeTimeRange } from "./time";
+import { formatDinars, formatDuration, startedMinutes } from "./pricing";
+import {
+  belgradeDayStart,
+  formatBelgradeShortDay,
+  formatBelgradeTime,
+  formatBelgradeTimeRange,
+} from "./time";
 
 export type S4NotificationType =
   | "pickup_available"
   | "reservation_expired"
   | "reservation_cancelled";
+
+export type NotificationTemplateType =
+  | S4NotificationType
+  | "rental_started"
+  | "end_reminder"
+  | "rental_completed";
 
 export type NotificationContentParams = {
   equipmentName: string;
@@ -14,14 +26,28 @@ export type NotificationContentParams = {
   reservedEnd: number;
   nowMs: number;
   cancelReason?: "user" | "equipment_withdrawn" | "not_returned";
+  actualStart?: number;
+  actualEnd?: number;
+  amount?: number;
+  extendUntil?: number | null;
 };
 
 /** Builds the title and body of a notification; S7 adds further cancel reasons. */
 export function notificationContent(
-  type: S4NotificationType,
+  type: NotificationTemplateType,
   params: NotificationContentParams,
 ): { title: string; body: string } {
-  const { equipmentName, reservedStart, reservedEnd, nowMs, cancelReason } = params;
+  const {
+    equipmentName,
+    reservedStart,
+    reservedEnd,
+    nowMs,
+    cancelReason,
+    actualStart,
+    actualEnd,
+    amount,
+    extendUntil,
+  } = params;
   const day = formatBelgradeShortDay(reservedStart);
   const range = formatBelgradeTimeRange(reservedStart, reservedEnd);
   switch (type) {
@@ -46,6 +72,39 @@ export function notificationContent(
         title: "Rezervacija je otkazana",
         body: `${equipmentName} · ${day} · ${range}. Oprema nije vraćena na vreme, pa termin nije mogao da se iskoristi.`,
       };
+    case "rental_started":
+      if (actualStart === undefined) {
+        throw new Error("Nedostaje vreme preuzimanja");
+      }
+      return {
+        title: "Iznajmljivanje je počelo",
+        body: `${equipmentName} je kod tebe od ${formatBelgradeTime(actualStart)}. Rezervisani kraj je ${formatBelgradeTime(reservedEnd)}.`,
+      };
+    case "end_reminder": {
+      const offer =
+        typeof extendUntil === "number"
+          ? ` Možeš da produžiš do ${formatBelgradeTime(extendUntil)}.`
+          : "";
+      return {
+        title: "Još sat vremena",
+        body: `${equipmentName} vraćaš do ${formatBelgradeTime(reservedEnd)} na mesto za preuzimanje i vraćanje.${offer}`,
+      };
+    }
+    case "rental_completed": {
+      if (actualStart === undefined || actualEnd === undefined || amount === undefined) {
+        throw new Error("Nedostaje obračun završetka");
+      }
+      const actualRange = formatBelgradeTimeRange(actualStart, actualEnd);
+      const duration = formatDuration(startedMinutes(actualStart, actualEnd));
+      const amountSentence =
+        amount === 0
+          ? "Iznos: 0 din, nemaš šta da platiš."
+          : `Iznos: ${formatDinars(amount)}.`;
+      return {
+        title: "Iznajmljivanje je završeno",
+        body: `${equipmentName} · ${actualRange} · ${duration}. ${amountSentence}`,
+      };
+    }
   }
 }
 

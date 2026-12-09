@@ -3,7 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import {
   notificationContent,
   type NotificationContentParams,
-  type S4NotificationType,
+  type NotificationTemplateType,
 } from "./notificationMessages";
 
 /** The only writer of `notifications`: builds the copy and inserts an unread row. */
@@ -11,7 +11,7 @@ export async function notify(
   ctx: MutationCtx,
   args: {
     userId: Id<"users">;
-    type: S4NotificationType;
+    type: NotificationTemplateType;
     rentalId: Id<"rentals">;
     params: NotificationContentParams;
   },
