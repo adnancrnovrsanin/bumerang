@@ -134,10 +134,7 @@ export function ActiveRentalDetail({
       </Typography>
 
       <ListGroup>
-        <ListGroup.Item
-          disabled
-          accessible
-          accessibilityLabel={`Preuzeto: ${pickupDisplay}`}>
+        <ListGroup.Item accessible accessibilityLabel={`Preuzeto: ${pickupDisplay}`}>
           <ListGroup.ItemContent>
             <ListGroup.ItemTitle>Preuzeto</ListGroup.ItemTitle>
           </ListGroup.ItemContent>
@@ -148,10 +145,7 @@ export function ActiveRentalDetail({
           </ListGroup.ItemSuffix>
         </ListGroup.Item>
         <Separator className="mx-4" />
-        <ListGroup.Item
-          disabled
-          accessible
-          accessibilityLabel={`Rezervisan kraj: ${reservedEndDisplay}`}>
+        <ListGroup.Item accessible accessibilityLabel={`Rezervisan kraj: ${reservedEndDisplay}`}>
           <ListGroup.ItemContent>
             <ListGroup.ItemTitle>Rezervisan kraj</ListGroup.ItemTitle>
           </ListGroup.ItemContent>

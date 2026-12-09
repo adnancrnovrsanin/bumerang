@@ -18,7 +18,7 @@ import {
   useToast,
 } from 'heroui-native';
 import { EmptyState } from 'heroui-native-pro';
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,6 +33,14 @@ type PickupErrorState =
   | { kind: 'offline' }
   | { kind: 'predecessor_late'; message: string }
   | { kind: 'other'; message: string };
+
+function closePickupScanner(): void {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/rezervacije');
+  }
+}
 
 /**
  * Full-screen QR pickup scanner modal for an upcoming reservation.
@@ -60,6 +68,16 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
   const [errorState, setErrorState] = useState<PickupErrorState | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
 
+  const isMountedRef = useRef(true);
+  const isSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       setIsFocused(true);
@@ -69,6 +87,7 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
     }, []),
   );
 
+  const isBusy = isPending || didSucceed;
   const isActive = isFocused && scanned === null && !didSucceed;
 
   const handleScanned = useCallback((payload: string) => {
@@ -77,23 +96,29 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
   }, []);
 
   const handleRescan = useCallback(() => {
-    if (isPending) {
+    if (isSubmittingRef.current || isBusy) {
       return;
     }
     setScanned(null);
     setErrorState(null);
-  }, [isPending]);
+  }, [isBusy]);
 
   const handleConfirm = async () => {
-    if (isPending || scanned === null) {
+    if (isSubmittingRef.current || isBusy || scanned === null) {
       return;
     }
 
+    isSubmittingRef.current = true;
+    let succeeded = false;
     setIsPending(true);
     setErrorState(null);
 
     try {
       await pickup({ rentalId, qrPayload: scanned });
+      if (!isMountedRef.current) {
+        return;
+      }
+      succeeded = true;
       setDidSucceed(true);
       toast.show({
         variant: 'success',
@@ -101,6 +126,9 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
       });
       router.dismissTo('/aktivno');
     } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
       if (isOfflineError(error)) {
         setErrorState({ kind: 'offline' });
         return;
@@ -120,8 +148,41 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
         message: appError?.message ?? 'Preuzimanje nije uspelo. Pokušaj ponovo.',
       });
     } finally {
-      setIsPending(false);
+      if (!succeeded) {
+        isSubmittingRef.current = false;
+      }
+      if (isMountedRef.current) {
+        setIsPending(false);
+      }
     }
+  };
+
+  const handleSwapNavigation = () => {
+    if (isSubmittingRef.current || isBusy) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setDidSucceed(true);
+    router.replace({
+      pathname: '/rezervacije/[id]/zamena',
+      params: { id: rentalId },
+    });
+  };
+
+  const handleOpenCancel = () => {
+    if (isSubmittingRef.current || isBusy) {
+      return;
+    }
+    setCancelOpen(true);
+  };
+
+  const handleCancelled = () => {
+    if (isSubmittingRef.current) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    setDidSucceed(true);
+    router.dismissTo('/rezervacije');
   };
 
   if (detail !== undefined && detail.status !== 'ok' && !didSucceed) {
@@ -139,7 +200,7 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
             <EmptyState.Title>Ova rezervacija više nije za preuzimanje.</EmptyState.Title>
           </EmptyState.Header>
           <EmptyState.Content>
-            <Button variant="outline" onPress={() => router.back()}>
+            <Button variant="outline" onPress={closePickupScanner}>
               <Button.Label>Zatvori</Button.Label>
             </Button>
           </EmptyState.Content>
@@ -161,7 +222,7 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
       <CameraPermissionView
         message={CLIENT_MESSAGES.cameraForScan}
         access={access}
-        onClose={() => router.back()}
+        onClose={closePickupScanner}
       />
     );
   }
@@ -187,9 +248,14 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
           <CloseButton
             aria-label="Zatvori skener"
             accessibilityLabel="Zatvori skener"
+            isDisabled={isBusy}
             className="border border-white/20 bg-black/60"
             iconProps={{ color: '#ffffff' }}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (!isSubmittingRef.current && !isBusy) {
+                closePickupScanner();
+              }
+            }}
           />
         </View>
 
@@ -241,15 +307,15 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
                   <Button
                     size="lg"
                     variant="primary"
-                    onPress={() =>
-                      router.replace({
-                        pathname: '/rezervacije/[id]/zamena',
-                        params: { id: rentalId },
-                      })
-                    }>
+                    isDisabled={isBusy}
+                    onPress={handleSwapNavigation}>
                     <Button.Label>Zameni primerak</Button.Label>
                   </Button>
-                  <Button size="lg" variant="danger-soft" onPress={() => setCancelOpen(true)}>
+                  <Button
+                    size="lg"
+                    variant="danger-soft"
+                    isDisabled={isBusy}
+                    onPress={handleOpenCancel}>
                     <Button.Label>Otkaži rezervaciju</Button.Label>
                   </Button>
                 </>
@@ -261,7 +327,7 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
                       <Alert.Title>{errorState.message}</Alert.Title>
                     </Alert.Content>
                   </Alert>
-                  <Button size="lg" variant="ghost" onPress={handleRescan}>
+                  <Button size="lg" variant="ghost" isDisabled={isBusy} onPress={handleRescan}>
                     <Button.Label>Skeniraj ponovo</Button.Label>
                   </Button>
                 </>
@@ -270,13 +336,13 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
                   <Button
                     size="lg"
                     variant="primary"
-                    isDisabled={isPending}
-                    accessibilityState={{ busy: isPending, disabled: isPending }}
+                    isDisabled={isBusy}
+                    accessibilityState={{ busy: isPending, disabled: isBusy }}
                     onPress={() => void handleConfirm()}>
                     {isPending ? <Spinner size="sm" color={accentForeground} /> : null}
                     <Button.Label>Potvrdi preuzimanje</Button.Label>
                   </Button>
-                  <Button size="lg" variant="ghost" isDisabled={isPending} onPress={handleRescan}>
+                  <Button size="lg" variant="ghost" isDisabled={isBusy} onPress={handleRescan}>
                     <Button.Label>Skeniraj ponovo</Button.Label>
                   </Button>
                 </>
@@ -289,7 +355,7 @@ export function PickupScannerScreen({ rentalId }: { rentalId: string }): JSX.Ele
       <CancelReservationDialog
         target={cancelTarget}
         onClose={() => setCancelOpen(false)}
-        onCancelled={() => router.dismissTo('/rezervacije')}
+        onCancelled={handleCancelled}
       />
     </View>
   );

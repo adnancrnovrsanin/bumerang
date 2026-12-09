@@ -3,6 +3,7 @@ import { extractAppError, OFFLINE_ERROR_MESSAGE } from '@bumerang/backend/convex
 import { formatDinars } from '@bumerang/backend/convex/lib/pricing';
 import { formatBelgradeTime } from '@bumerang/backend/convex/lib/time';
 import { useQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import {
@@ -26,6 +27,9 @@ import { useBelgradeClock } from '@/lib/belgrade-clock';
 import { isOfflineError, useGuardedMutation } from '@/lib/connection-gate';
 
 const SKELETON_OPTION_ROWS = [0, 1, 2] as const;
+
+type ExtensionOptionsData = NonNullable<FunctionReturnType<typeof api.rentals.getExtensionOptions>>;
+type SubmitErrorState = { forEnd: number; message: string };
 
 function closeExtensionSheet(): void {
   if (router.canGoBack()) {
@@ -98,9 +102,11 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
   const [selectedEnd, setSelectedEnd] = useState<number | null>(null);
   const [isPending, setIsPending] = useState(false);
   const [didSucceed, setDidSucceed] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [frozenData, setFrozenData] = useState<ExtensionOptionsData | null>(null);
+  const [submitError, setSubmitError] = useState<SubmitErrorState | null>(null);
 
   const isMountedRef = useRef(true);
+  const isSubmittingRef = useRef(false);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -112,11 +118,40 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
   const headingId = `${fieldId}-heading`;
   const errorId = `${fieldId}-error`;
 
-  if (data === undefined) {
+  const displayData = frozenData ?? data;
+  const activeOptions =
+    displayData != null && displayData.blocked === null ? displayData.options : null;
+  const optionsSignature =
+    activeOptions !== null && activeOptions.length > 0
+      ? activeOptions.map((option) => option.end).join(',')
+      : '';
+
+  const [prevOptionsSignature, setPrevOptionsSignature] = useState(optionsSignature);
+  if (prevOptionsSignature !== optionsSignature) {
+    setPrevOptionsSignature(optionsSignature);
+    if (!isPending && !didSucceed && displayData !== undefined) {
+      if (activeOptions === null || activeOptions.length === 0) {
+        setSelectedEnd(null);
+        setSubmitError(null);
+      } else {
+        if (selectedEnd !== null && !activeOptions.some((option) => option.end === selectedEnd)) {
+          setSelectedEnd(null);
+        }
+        if (
+          submitError !== null &&
+          !activeOptions.some((option) => option.end === submitError.forEnd)
+        ) {
+          setSubmitError(null);
+        }
+      }
+    }
+  }
+
+  if (displayData === undefined) {
     return <ExtensionLoadingView bottomInset={insets.bottom} />;
   }
 
-  if (data === null) {
+  if (displayData === null) {
     return (
       <View className="flex-1 items-center justify-center bg-background px-5">
         <EmptyState className="w-full max-w-md">
@@ -140,16 +175,20 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
     );
   }
 
-  const options = data.options;
+  const options = displayData.options;
   const selectedOption = options.find((o) => o.end === selectedEnd) ?? options[0] ?? null;
   const isSubmitting = isPending || didSucceed;
 
   const handleSubmit = async () => {
-    if (isSubmitting || selectedOption === null) {
+    if (isSubmittingRef.current || isSubmitting || selectedOption === null) {
       return;
     }
 
+    isSubmittingRef.current = true;
+    let succeeded = false;
+    const snapshot = displayData;
     const chosenEnd = selectedOption.end;
+    setFrozenData(snapshot);
     setIsPending(true);
     setSubmitError(null);
 
@@ -159,6 +198,7 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
         return;
       }
 
+      succeeded = true;
       setDidSucceed(true);
       toast.show({
         variant: 'success',
@@ -170,11 +210,15 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
         return;
       }
 
+      setFrozenData(null);
       const message = isOfflineError(error)
         ? OFFLINE_ERROR_MESSAGE
         : (extractAppError(error)?.message ?? 'Produženje nije uspelo. Pokušaj ponovo.');
-      setSubmitError(message);
+      setSubmitError({ forEnd: chosenEnd, message });
     } finally {
+      if (!succeeded) {
+        isSubmittingRef.current = false;
+      }
       if (isMountedRef.current) {
         setIsPending(false);
       }
@@ -192,17 +236,17 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
           Produženje
         </Typography>
         <Typography type="body-sm" color="muted" className="tabular-nums">
-          {`Sada vraćaš do ${formatBelgradeTime(data.reservedEnd)} · ${formatDinars(data.pricePerHour)}/h`}
+          {`Sada vraćaš do ${formatBelgradeTime(displayData.reservedEnd)} · ${formatDinars(displayData.pricePerHour)}/h`}
         </Typography>
       </View>
 
-      {data.blocked !== null || selectedOption === null ? (
+      {displayData.blocked !== null || selectedOption === null ? (
         <>
           <Alert status="warning">
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Title>
-                {data.blocked?.message ?? 'Produženje trenutno nije moguće.'}
+                {displayData.blocked?.message ?? 'Produženje trenutno nije moguće.'}
               </Alert.Title>
             </Alert.Content>
           </Alert>
@@ -212,11 +256,11 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
         </>
       ) : (
         <>
-          {data.notice !== null ? (
+          {displayData.notice !== null ? (
             <Alert status="warning">
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>{data.notice}</Alert.Title>
+                <Alert.Title>{displayData.notice}</Alert.Title>
               </Alert.Content>
             </Alert>
           ) : null}
@@ -253,10 +297,10 @@ export function ExtensionSheetScreen({ rentalId }: { rentalId: string }): JSX.El
           </RadioButtonGroup>
 
           {submitError !== null ? (
-            <Alert status="danger" nativeID={errorId}>
+            <Alert status="danger" id={errorId}>
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>{submitError}</Alert.Title>
+                <Alert.Title>{submitError.message}</Alert.Title>
               </Alert.Content>
             </Alert>
           ) : null}

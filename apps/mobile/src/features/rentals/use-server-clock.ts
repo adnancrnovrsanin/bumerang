@@ -21,6 +21,7 @@ type ClockState = {
 export function useServerClock(): number {
   const clockNow = useGuardedMutation(api.clock.now);
   const [state, setState] = useState<ClockState>(() => ({ offset: 0, now: Date.now() }));
+  const [resumeTick, setResumeTick] = useState(0);
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
 
@@ -55,13 +56,6 @@ export function useServerClock(): number {
     }
   }, [clockNow]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void sync();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [sync]);
-
   useFocusEffect(
     useCallback(() => {
       void sync();
@@ -69,15 +63,20 @@ export function useServerClock(): number {
   );
 
   useEffect(() => {
+    const handleResume = () => {
+      setResumeTick((tick) => tick + 1);
+      void sync();
+    };
+
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        void sync();
+        handleResume();
       }
     });
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        void sync();
+        handleResume();
       }
     };
 
@@ -94,6 +93,7 @@ export function useServerClock(): number {
   }, [sync]);
 
   useEffect(() => {
+    void resumeTick;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
 
@@ -122,7 +122,7 @@ export function useServerClock(): number {
         clearTimeout(timer);
       }
     };
-  }, [state.offset]);
+  }, [resumeTick, state.offset]);
 
   return state.now;
 }

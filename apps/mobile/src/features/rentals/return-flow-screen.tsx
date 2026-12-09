@@ -221,6 +221,8 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
   const [result, setResult] = useState<CompleteReturnOk | null>(null);
 
   const isMountedRef = useRef(true);
+  const isCapturingRef = useRef(false);
+  const isSubmittingRef = useRef(false);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -282,10 +284,17 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
   );
 
   const handleTakePhoto = useCallback(async () => {
-    if (isSubmitting || isCapturing || photos.length >= RETURN_PHOTO_LIMIT) {
+    if (
+      isSubmittingRef.current ||
+      isCapturingRef.current ||
+      isSubmitting ||
+      isCapturing ||
+      photos.length >= RETURN_PHOTO_LIMIT
+    ) {
       return;
     }
 
+    isCapturingRef.current = true;
     setIsCapturing(true);
     setStep2Error(null);
 
@@ -309,6 +318,7 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
         setStep2Error({ kind: 'message', title: 'Snimanje fotografije nije uspelo.' });
       }
     } finally {
+      isCapturingRef.current = false;
       if (isMountedRef.current) {
         setIsCapturing(false);
       }
@@ -317,17 +327,24 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
 
   const handleRemovePhoto = useCallback(
     (index: number) => {
-      if (isSubmitting) {
+      if (isSubmittingRef.current || isCapturingRef.current || isSubmitting || isCapturing) {
         return;
       }
       setPhotos((prev) => prev.filter((_, idx) => idx !== index));
       setStep2Error(null);
     },
-    [isSubmitting],
+    [isCapturing, isSubmitting],
   );
 
   const handleConfirmReturn = useCallback(async () => {
-    if (isSubmitting || verifiedQr === null) {
+    if (
+      isSubmittingRef.current ||
+      isCapturingRef.current ||
+      isSubmitting ||
+      isCapturing ||
+      result !== null ||
+      verifiedQr === null
+    ) {
       return;
     }
 
@@ -336,6 +353,8 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
       return;
     }
 
+    isSubmittingRef.current = true;
+    let succeeded = false;
     setStep2Error(null);
     setUploadDone(0);
     setSubmitPhase('verifying');
@@ -375,6 +394,7 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
         return;
       }
 
+      succeeded = true;
       setResult(completion);
     } catch (error) {
       if (!isMountedRef.current) {
@@ -398,11 +418,24 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
 
       setStep2Error({ kind: 'message', title: CLIENT_MESSAGES.returnNotRecorded });
     } finally {
+      if (!succeeded) {
+        isSubmittingRef.current = false;
+      }
       if (isMountedRef.current) {
         setSubmitPhase('idle');
       }
     }
-  }, [completeReturn, isSubmitting, photos, rentalId, uploadPhotos, verifiedQr, verifyReturnPlace]);
+  }, [
+    completeReturn,
+    isCapturing,
+    isSubmitting,
+    photos,
+    rentalId,
+    result,
+    uploadPhotos,
+    verifiedQr,
+    verifyReturnPlace,
+  ]);
 
   // Step 3 must precede rental loading/null checks because completing return sets getActive to null.
   if (result !== null) {
@@ -551,8 +584,8 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
           <View className="flex-row flex-wrap gap-3">
             {photos.map((photo, index) => (
               <Card
-                key={`${photo.uri}-${index}`}
-                className="aspect-[3/4] w-[31%] overflow-hidden rounded-3xl p-0">
+                key={photo.uri}
+                className="aspect-[3/4] w-[30%] overflow-hidden rounded-3xl p-0">
                 <Image
                   source={{ uri: photo.uri }}
                   contentFit="cover"
@@ -565,7 +598,7 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
                   isIconOnly
                   size="sm"
                   variant="secondary"
-                  isDisabled={isSubmitting}
+                  isDisabled={isSubmitting || isCapturing}
                   accessibilityLabel={`Ukloni fotografiju ${index + 1}`}
                   className="absolute right-1.5 top-1.5"
                   onPress={() => handleRemovePhoto(index)}>
@@ -580,7 +613,7 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
 
             {photos.length < RETURN_PHOTO_LIMIT ? (
               <PressableFeedback
-                className="aspect-[3/4] w-[31%] overflow-visible rounded-3xl"
+                className="aspect-[3/4] w-[30%] overflow-visible rounded-3xl"
                 isDisabled={isSubmitting || isCapturing}
                 accessibilityRole="button"
                 accessibilityLabel="Snimi fotografiju"
@@ -611,7 +644,9 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
                   <Alert.Title>{CLIENT_MESSAGES.cameraForReturn}</Alert.Title>
                 </Alert.Content>
               </Alert>
-              <Button variant="outline" onPress={() => void Linking.openSettings()}>
+              <Button
+                variant="outline"
+                onPress={() => void Linking.openSettings().catch(() => {})}>
                 <Button.Label>Otvori podešavanja</Button.Label>
               </Button>
             </View>
@@ -629,9 +664,9 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
 
           <Button
             variant="primary"
-            isDisabled={isSubmitting}
+            isDisabled={isSubmitting || isCapturing}
             aria-describedby={step2Error !== null ? errorAlertId : undefined}
-            accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
+            accessibilityState={{ busy: isSubmitting, disabled: isSubmitting || isCapturing }}
             onPress={() => void handleConfirmReturn()}>
             {isSubmitting ? <Spinner size="sm" color={accentForeground} /> : null}
             <Button.Label>{confirmLabel}</Button.Label>

@@ -42,7 +42,13 @@ export function usePhotoUpload(): (
         }
 
         const uploadUrl = await generatePhotoUploadUrl({});
-        const blob = await (await fetch(photos[i].uri)).blob();
+
+        let blob: Blob;
+        try {
+          blob = await (await fetch(photos[i].uri)).blob();
+        } catch {
+          throw new PhotoUploadError();
+        }
 
         let response: Response;
         try {

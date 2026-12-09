@@ -71,7 +71,7 @@ function ActiveRentalCard({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint="Otvara detalje aktivnog iznajmljivanja"
       onPress={() => router.push({ pathname: '/aktivno/[id]', params: { id: item.rentalId } })}
-      className="rounded-2xl">
+      className="overflow-visible rounded-3xl">
       <Card>
         <Card.Body>
           <View

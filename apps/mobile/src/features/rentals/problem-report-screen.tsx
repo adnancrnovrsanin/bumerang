@@ -146,6 +146,7 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
     }
 
     isSubmittingRef.current = true;
+    setCameraDenied(false);
     setFormError(null);
     let succeeded = false;
 
@@ -343,11 +344,11 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
                   <Button
                     isIconOnly
                     variant="secondary"
-                    isDisabled={isBusy}
+                    isDisabled={isBusy || isPickingPhoto}
                     accessibilityLabel="Ukloni fotografiju"
                     className="absolute right-2 top-2"
                     onPress={() => {
-                      if (isSubmittingRef.current || isBusy) {
+                      if (isSubmittingRef.current || isPickingRef.current || isBusy) {
                         return;
                       }
                       setCameraDenied(false);
@@ -374,7 +375,9 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
               </FieldError>
 
               {cameraDenied ? (
-                <Button variant="outline" onPress={() => void Linking.openSettings()}>
+                <Button
+                  variant="outline"
+                  onPress={() => void Linking.openSettings().catch(() => {})}>
                   <Button.Label>Otvori podešavanja</Button.Label>
                 </Button>
               ) : null}
@@ -388,11 +391,7 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
       </Typography>
 
       {formError !== null ? (
-        <Alert
-          status="danger"
-          id={formAlertId}
-          nativeID={formAlertId}
-          accessibilityLiveRegion="polite">
+        <Alert status="danger" id={formAlertId} accessibilityLiveRegion="polite">
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>{formError}</Alert.Title>
