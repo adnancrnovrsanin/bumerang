@@ -74,6 +74,26 @@ _Izbegavati_: Slot, period najma
 Vremenski opseg u kojem korisnik sme da potvrdi preuzimanje ili prijavi problem pre preuzimanja: od sat pre rezervisanog početka, ali ne pre 08:00, do rezervisanog kraja (poluotvoren na kraju).
 _Izbegavati_: Vreme dolaska
 
+**Preuzimanje**:
+Korisnikova potvrda, skeniranjem QR nalepnice sa primerka u prozoru za preuzimanje, da je uzeo opremu; prebacuje rezervaciju u Aktivno, a obračun teče od tog trenutka po vremenu servera, i kad je ranije od rezervisanog početka.
+_Izbegavati_: Podizanje, check-in
+
+**Vraćanje**:
+Korisnikova potvrda, skeniranjem QR koda mesta za preuzimanje i vraćanje i sa 1 do 3 fotografije snimljene kamerom u radno vreme, da je opremu ostavio na mestu; završava iznajmljivanje sa konačnim iznosom.
+_Izbegavati_: Predaja, check-out
+
+**Produženje**:
+Pomeranje rezervisanog kraja aktivnog iznajmljivanja u celim satima, pre rezervisanog kraja i najkasnije do 20:00, kada su sledeći sati tog primerka slobodni; cena po satu ostaje ista.
+_Izbegavati_: Prolongiranje, nova rezervacija
+
+**Trenutni iznos**:
+Iznos koji bi korisnik platio da aktivno iznajmljivanje vrati u ovom trenutku, po istoj formuli kao konačan iznos.
+_Izbegavati_: Trenutna cena, dug
+
+**Konačan iznos**:
+Iznos završenog ili zatvorenog iznajmljivanja: cena po satu puta broj započetih minuta od preuzimanja do vraćanja ili zatvaranja, podeljeno sa 60, zaokruženo na ceo dinar.
+_Izbegavati_: Cena (cena je po satu), račun
+
 **Prethodnik**:
 Korisnik koji konkretan primerak opreme trenutno ima ili ga je poslednji imao pre posmatrane rezervacije.
 _Izbegavati_: Prethodni zakupac
