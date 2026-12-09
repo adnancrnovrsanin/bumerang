@@ -1,11 +1,22 @@
-import { ComingSoonTab } from '@/components/coming-soon-tab';
+import type { ErrorBoundaryProps } from 'expo-router';
+import type { JSX } from 'react';
 
-export default function ActiveRentalTabScreen() {
+import { RouteErrorView } from '@/components/kinds/reservation-kinds';
+import { ActiveRentalsTabScreen } from '@/features/rentals/active-rentals-tab-screen';
+
+/** Aktivno tab: active rentals list or inline detail when one rental is active. */
+export default function ActiveRentalsTabRoute(): JSX.Element {
+  return <ActiveRentalsTabScreen />;
+}
+
+/** Route-level recovery UI shown when rendering or subscribing fails unexpectedly. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps): JSX.Element {
   return (
-    <ComingSoonTab
-      title="Aktivno iznajmljivanje"
-      description="Ovde ćeš uskoro pratiti opremu koja je trenutno kod tebe, produžavati termin i potvrđivati vraćanje."
-      icon={{ ios: 'clock', android: 'schedule', web: 'schedule' }}
+    <RouteErrorView
+      title="Nije moguće učitati aktivna iznajmljivanja."
+      fallbackLabel="Katalog"
+      fallbackHref="/"
+      onRetry={() => void retry()}
     />
   );
 }

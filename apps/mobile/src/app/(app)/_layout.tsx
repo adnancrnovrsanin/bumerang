@@ -36,6 +36,7 @@ export default function AppLayout() {
         />
         <Stack.Screen name="rezervacije/[id]" options={{ title: 'Detalj rezervacije' }} />
         <Stack.Screen name="rezervacije/[id]/zamena" options={{ title: 'Zamena primerka' }} />
+        <Stack.Screen name="aktivno/[id]" options={{ title: 'Aktivno iznajmljivanje' }} />
       </Stack>
     </CatalogFilterProvider>
   );

@@ -114,6 +114,8 @@ export function NotificationsScreen(): JSX.Element {
     markRead(item._id);
     if (item.target?.kind === 'reservation') {
       router.push({ pathname: '/rezervacije/[id]', params: { id: item.target.rentalId } });
+    } else if (item.target?.kind === 'active') {
+      router.push({ pathname: '/aktivno/[id]', params: { id: item.target.rentalId } });
     } else if (item.target?.kind === 'history') {
       router.navigate({ pathname: '/rezervacije', params: { segment: 'istorija' } });
     }

@@ -165,7 +165,7 @@ export function RouteErrorView({
 }: {
   title: string;
   fallbackLabel: string;
-  fallbackHref: '/' | '/rezervacije';
+  fallbackHref: '/' | '/rezervacije' | '/aktivno';
   onRetry: () => void;
 }): JSX.Element {
   const dangerColor = useThemeColor('danger');
