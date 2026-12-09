@@ -41,6 +41,14 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Bumerang koristi galeriju da priložiš fotografiju uz prijavu problema.",
+          "cameraPermission": "Bumerang koristi kameru za fotografije pri vraćanju opreme i prijavi problema.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

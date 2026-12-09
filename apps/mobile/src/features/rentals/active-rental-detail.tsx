@@ -166,8 +166,18 @@ export function ActiveRentalDetail({
         </ListGroup.Item>
       </ListGroup>
 
-      {!snapshot.isOverdue ? (
-        <View className="gap-2.5">
+      <View className="gap-2.5">
+        <Button
+          variant="primary"
+          onPress={() =>
+            router.push({
+              pathname: '/aktivno/[id]/vracanje',
+              params: { id: rental.rentalId },
+            })
+          }>
+          <Button.Label>Vrati opremu</Button.Label>
+        </Button>
+        {!snapshot.isOverdue ? (
           <Button
             variant="outline"
             onPress={() =>
@@ -178,8 +188,8 @@ export function ActiveRentalDetail({
             }>
             <Button.Label>Produži</Button.Label>
           </Button>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </View>
   );
 }

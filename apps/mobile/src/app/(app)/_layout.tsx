@@ -41,6 +41,7 @@ export default function AppLayout() {
           options={{ presentation: 'fullScreenModal', headerShown: false }}
         />
         <Stack.Screen name="aktivno/[id]" options={{ title: 'Aktivno iznajmljivanje' }} />
+        <Stack.Screen name="aktivno/[id]/vracanje" options={{ title: 'Vraćanje' }} />
         <Stack.Screen
           name="aktivno/[id]/produzenje"
           options={{
