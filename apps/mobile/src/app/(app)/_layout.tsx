@@ -41,6 +41,15 @@ export default function AppLayout() {
           options={{ presentation: 'fullScreenModal', headerShown: false }}
         />
         <Stack.Screen name="aktivno/[id]" options={{ title: 'Aktivno iznajmljivanje' }} />
+        <Stack.Screen
+          name="aktivno/[id]/produzenje"
+          options={{
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.6, 1.0],
+            sheetGrabberVisible: true,
+            headerShown: false,
+          }}
+        />
       </Stack>
     </CatalogFilterProvider>
   );

@@ -8,8 +8,9 @@ import {
   formatBelgradeTimeRange,
 } from '@bumerang/backend/convex/lib/time';
 import type { FunctionReturnType } from 'convex/server';
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Alert, Chip, ListGroup, Separator, Typography, useThemeColor } from 'heroui-native';
+import { Alert, Button, Chip, ListGroup, Separator, Typography, useThemeColor } from 'heroui-native';
 import { NumberValue } from 'heroui-native-pro';
 import type { JSX } from 'react';
 import { View } from 'react-native';
@@ -164,6 +165,21 @@ export function ActiveRentalDetail({
           </ListGroup.ItemSuffix>
         </ListGroup.Item>
       </ListGroup>
+
+      {!snapshot.isOverdue ? (
+        <View className="gap-2.5">
+          <Button
+            variant="outline"
+            onPress={() =>
+              router.push({
+                pathname: '/aktivno/[id]/produzenje',
+                params: { id: rental.rentalId },
+              })
+            }>
+            <Button.Label>Produži</Button.Label>
+          </Button>
+        </View>
+      ) : null}
     </View>
   );
 }
