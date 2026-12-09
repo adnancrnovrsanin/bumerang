@@ -26,6 +26,7 @@ import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentDayAvailability from "../lib/equipmentDayAvailability.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_extensionInputs from "../lib/extensionInputs.js";
 import type * as lib_notificationMessages from "../lib/notificationMessages.js";
 import type * as lib_notify from "../lib/notify.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   "lib/equipmentDayAvailability": typeof lib_equipmentDayAvailability;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
   "lib/errors": typeof lib_errors;
+  "lib/extensionInputs": typeof lib_extensionInputs;
   "lib/notificationMessages": typeof lib_notificationMessages;
   "lib/notify": typeof lib_notify;
   "lib/occupancy": typeof lib_occupancy;

@@ -3,8 +3,15 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { requireUser } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
+import { evaluateExtension } from "./lib/extensionInputs";
 import { notify } from "./lib/notify";
-import { findRunningReservation, pickupDecision } from "./lib/rentalLifecycle";
+import {
+  EXTENSION_END_UNAVAILABLE_MESSAGE,
+  NOT_ACTIVE_MESSAGE,
+  findRunningReservation,
+  pickupDecision,
+} from "./lib/rentalLifecycle";
+import { belgradeHourStart } from "./lib/time";
 import { equipmentTypeValidator } from "./schema";
 
 const ACTIVE_RENTALS_LIMIT = 20;
@@ -226,5 +233,104 @@ export const pickup = mutation({
       actualStart: now,
       reservedEnd: rental.reservedEnd,
     };
+  },
+});
+
+const extensionBlockReasonValidator = v.union(
+  v.literal("overdue"),
+  v.literal("user_overdue_elsewhere"),
+  v.literal("equipment_unavailable"),
+  v.literal("at_closing"),
+  v.literal("next_hour_busy"),
+);
+
+/** Loads extension options and any blocking reason for one of the user's Aktivno rentals. */
+export const getExtensionOptions = query({
+  args: { rentalId: v.string(), currentHourStartMs: v.number() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      rentalId: v.id("rentals"),
+      equipmentName: v.string(),
+      reservedEnd: v.number(),
+      pricePerHour: v.number(),
+      options: v.array(
+        v.object({
+          end: v.number(),
+          addedHours: v.number(),
+          addedEstimate: v.number(),
+        }),
+      ),
+      maxEnd: v.union(v.number(), v.null()),
+      blocked: v.union(
+        v.null(),
+        v.object({
+          reason: extensionBlockReasonValidator,
+          message: v.string(),
+        }),
+      ),
+      notice: v.union(v.string(), v.null()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const rentalId = ctx.db.normalizeId("rentals", args.rentalId);
+    if (rentalId === null) {
+      return null;
+    }
+
+    const rental = await ctx.db.get("rentals", rentalId);
+    if (rental === null || rental.userId !== user._id || rental.state !== "active") {
+      return null;
+    }
+
+    const now = belgradeHourStart(args.currentHourStartMs);
+    const { equipmentName, ...result } = await evaluateExtension(ctx, rental, now);
+
+    return {
+      rentalId: rental._id,
+      equipmentName,
+      reservedEnd: rental.reservedEnd,
+      pricePerHour: rental.pricePerHour,
+      ...result,
+    };
+  },
+});
+
+/** Extends an Aktivno rental to a whole-hour slot at the locked hourly rate. */
+export const extend = mutation({
+  args: { rentalId: v.string(), newEnd: v.number() },
+  returns: v.object({ reservedEnd: v.number() }),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const now = Date.now();
+
+    const rentalId = ctx.db.normalizeId("rentals", args.rentalId);
+    const rental = rentalId === null ? null : await ctx.db.get("rentals", rentalId);
+    if (rental === null || rental.userId !== user._id) {
+      throw appError("NOT_FOUND", "Iznajmljivanje nije pronađeno.");
+    }
+    if (rental.state !== "active") {
+      throw appError("CONFLICT", NOT_ACTIVE_MESSAGE, { reason: "not_active" });
+    }
+
+    const result = await evaluateExtension(ctx, rental, now);
+
+    if (result.blocked !== null) {
+      throw appError("CONFLICT", result.blocked.message, { reason: result.blocked.reason });
+    }
+    if (!result.options.some((opt) => opt.end === args.newEnd)) {
+      throw appError("CONFLICT", result.notice ?? EXTENSION_END_UNAVAILABLE_MESSAGE, {
+        reason: "end_unavailable",
+      });
+    }
+
+    await ctx.db.patch("rentals", rental._id, {
+      reservedEnd: args.newEnd,
+      endReminderSentAt: undefined,
+    });
+
+    return { reservedEnd: args.newEnd };
   },
 });

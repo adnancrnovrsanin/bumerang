@@ -5,8 +5,8 @@ import { reevaluateEquipment } from "./timeEngine";
 const MINUTE_MS = 60_000;
 
 /**
- * Demo helper: moves a reserved term relative to now so the team can walk through
- * the pickup and expiry notifications on a device. Term rules are not checked.
+ * Demo helper: moves a reserved or active term relative to now so the team can walk through
+ * the pickup, end reminder, and expiry notifications on a device. Term rules are not checked.
  */
 export const shiftRental = internalMutation({
   args: {
@@ -32,14 +32,31 @@ export const shiftRental = internalMutation({
       .query("rentals")
       .withIndex("by_state_and_reservedStart", (q) => q.eq("state", "reserved"))
       .take(1000);
-    const rental = reserved.find((r) => r.number === args.number);
+    let rental = reserved.find((r) => r.number === args.number);
     if (rental === undefined) {
-      throw new Error(`Rezervacija ${args.number} u stanju Rezervisano nije pronađena.`);
+      const active = await ctx.db
+        .query("rentals")
+        .withIndex("by_state_and_reservedStart", (q) => q.eq("state", "active"))
+        .take(1000);
+      rental = active.find((r) => r.number === args.number);
+    }
+    if (rental === undefined) {
+      throw new Error(`Stavka ${args.number} u stanju Rezervisano ili Aktivno nije pronađena.`);
     }
 
     const now = Date.now();
     const reservedStart = now + args.startOffsetMinutes * MINUTE_MS;
     const reservedEnd = reservedStart + args.durationMinutes * MINUTE_MS;
+    if (rental.state === "active") {
+      await ctx.db.patch("rentals", rental._id, {
+        reservedStart,
+        reservedEnd,
+        actualStart: reservedStart,
+        endReminderSentAt: undefined,
+      });
+      return { rentalId: rental._id, reservedStart, reservedEnd, pickupNotified: 0 };
+    }
+
     await ctx.db.patch("rentals", rental._id, {
       reservedStart,
       reservedEnd,

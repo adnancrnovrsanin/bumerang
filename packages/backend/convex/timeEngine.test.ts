@@ -297,3 +297,84 @@ test("notifies a nearer reservation created after 50 far-future reservations on 
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ userId: markoId, type: "pickup_available" });
 });
+
+test("sends one end reminder an hour before the end, offering an extension when possible", async () => {
+  const { markoId, sonyId, insertRental, tickAt, getRental, allNotifications } = await setup();
+  const id = await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "active",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+    actualStart: at(10),
+  });
+  expect((await tickAt(at(10, 59))).endReminders).toBe(0);
+  expect((await tickAt(at(11))).endReminders).toBe(1);
+  await tickAt(at(11, 1));
+  const reminders = (await allNotifications()).filter((n) => n.type === "end_reminder");
+  expect(reminders).toHaveLength(1);
+  expect(reminders[0]).toMatchObject({
+    userId: markoId,
+    rentalId: id,
+    title: "Još sat vremena",
+    body: "Sony Alpha A7 IV vraćaš do 12:00 na mesto za preuzimanje i vraćanje. Možeš da produžiš do 20:00.",
+  });
+  expect((await getRental(id)).endReminderSentAt).toBe(at(11));
+});
+
+test("leaves out the extension offer when the next hour is taken", async () => {
+  const { markoId, ivanaId, sonyId, insertRental, tickAt, allNotifications } = await setup();
+  await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "active",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+    actualStart: at(10),
+  });
+  await insertRental({
+    userId: ivanaId,
+    equipmentId: sonyId,
+    state: "reserved",
+    reservedStart: at(12),
+    reservedEnd: at(14),
+  });
+  await tickAt(at(11));
+  expect((await allNotifications()).find((n) => n.type === "end_reminder")?.body).toBe(
+    "Sony Alpha A7 IV vraćaš do 12:00 na mesto za preuzimanje i vraćanje.",
+  );
+});
+
+test("no reminder for a pickup in the last hour", async () => {
+  const { markoId, sonyId, insertRental, tickAt } = await setup();
+  await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "active",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+    actualStart: at(11, 10),
+  });
+  expect((await tickAt(at(11, 30))).endReminders).toBe(0);
+});
+
+test("reminds again an hour before the new end after an extension", async () => {
+  const { t, markoId, sonyId, insertRental, tickAt, allNotifications } = await setup();
+  const id = await insertRental({
+    userId: markoId,
+    equipmentId: sonyId,
+    state: "active",
+    reservedStart: at(10),
+    reservedEnd: at(12),
+    actualStart: at(10),
+  });
+  await tickAt(at(11));
+  await t.run((ctx) =>
+    ctx.db.patch("rentals", id, { reservedEnd: at(13), endReminderSentAt: undefined }),
+  );
+  expect((await tickAt(at(11, 30))).endReminders).toBe(0);
+  expect((await tickAt(at(12))).endReminders).toBe(1);
+  expect((await allNotifications()).filter((n) => n.type === "end_reminder").at(-1)?.body).toContain(
+    "vraćaš do 13:00",
+  );
+});

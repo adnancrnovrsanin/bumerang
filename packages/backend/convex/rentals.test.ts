@@ -532,3 +532,90 @@ test("clock.now returns server time to a signed-in user", async () => {
   expect(await asMarko.mutation(api.clock.now, {})).toBe(at(10, 15));
   await expectAppError(t.mutation(api.clock.now, {}), { code: "UNAUTHENTICATED" });
 });
+
+describe("rentals extension", () => {
+  test("options stop before the next busy hour and extend moves the end at the same price", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, markoId, ivanaId, sonyId, insertRental, getRental } = await setupFixture();
+
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      endReminderSentAt: at(11),
+      pricePerHour: 450,
+    });
+    await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: at(14),
+      reservedEnd: at(16),
+      pricePerHour: 450,
+    });
+
+    vi.setSystemTime(at(11, 20));
+    const opts = await asMarko.query(api.rentals.getExtensionOptions, {
+      rentalId: id,
+      currentHourStartMs: at(11),
+    });
+    expect(opts).toMatchObject({
+      reservedEnd: at(12),
+      pricePerHour: 450,
+      maxEnd: at(14),
+      blocked: null,
+      notice: "Sat 14–15 je zauzet, pa je produženje moguće najviše do 14:00.",
+    });
+    expect(opts?.options).toEqual([
+      { end: at(13), addedHours: 1, addedEstimate: 450 },
+      { end: at(14), addedHours: 2, addedEstimate: 900 },
+    ]);
+    await expectAppError(asMarko.mutation(api.rentals.extend, { rentalId: id, newEnd: at(15) }), {
+      code: "CONFLICT",
+      reason: "end_unavailable",
+      message: "Sat 14–15 je zauzet, pa je produženje moguće najviše do 14:00.",
+    });
+    expect(await asMarko.mutation(api.rentals.extend, { rentalId: id, newEnd: at(14) })).toEqual({
+      reservedEnd: at(14),
+    });
+    const after = await getRental(id);
+    expect(after).toMatchObject({ reservedEnd: at(14), pricePerHour: 450 });
+    expect(after.endReminderSentAt).toBeUndefined();
+  });
+
+  test("an overdue rental cannot be extended and someone else's rental is hidden", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, asIvana, markoId, sonyId, insertRental } = await setupFixture();
+
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      pricePerHour: 450,
+    });
+
+    vi.setSystemTime(at(12, 5));
+    await expectAppError(asMarko.mutation(api.rentals.extend, { rentalId: id, newEnd: at(13) }), {
+      code: "CONFLICT",
+      reason: "overdue",
+      message: "Iznajmljivanje je u prekoračenju, pa produženje nije moguće.",
+    });
+    expect(
+      await asIvana.query(api.rentals.getExtensionOptions, {
+        rentalId: id,
+        currentHourStartMs: at(12),
+      }),
+    ).toBeNull();
+    await expectAppError(asIvana.mutation(api.rentals.extend, { rentalId: id, newEnd: at(13) }), {
+      code: "NOT_FOUND",
+    });
+  });
+});

@@ -1,11 +1,14 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { type MutationCtx, internalMutation } from "./_generated/server";
+import { evaluateExtension } from "./lib/extensionInputs";
 import { notify } from "./lib/notify";
+import { endReminderDue } from "./lib/rentalLifecycle";
 import { expiryOutcome, pickupNotificationsDue } from "./lib/rentalTimeline";
 
 const HOUR_MS = 3_600_000;
 const EXPIRY_BATCH = 100;
+const REMINDER_BATCH = 100;
 const WINDOW_BATCH = 200;
 const FALLBACK_EQUIPMENT_NAME = "Oprema";
 
@@ -58,14 +61,20 @@ export async function reevaluateEquipment(
   return due.length;
 }
 
-/** One pass of the time engine at `now`: expire unpicked reservations, then open pickup windows. */
+/** One pass of the time engine at `now`: expire unpicked reservations, open pickup windows, and send end reminders. */
 export async function runTick(
   ctx: MutationCtx,
   now: number,
-): Promise<{ expired: number; cancelledNotReturned: number; pickupNotified: number }> {
+): Promise<{
+  expired: number;
+  cancelledNotReturned: number;
+  pickupNotified: number;
+  endReminders: number;
+}> {
   let expired = 0;
   let cancelledNotReturned = 0;
   let pickupNotified = 0;
+  let endReminders = 0;
 
   const ended = await ctx.db
     .query("rentals")
@@ -155,7 +164,36 @@ export async function runTick(
     pickupNotified += await reevaluateEquipment(ctx, equipmentId, now);
   }
 
-  return { expired, cancelledNotReturned, pickupNotified };
+  const reminderCandidates = await ctx.db
+    .query("rentals")
+    .withIndex("by_state_and_reservedEnd", (q) =>
+      q.eq("state", "active").gt("reservedEnd", now).lte("reservedEnd", now + HOUR_MS),
+    )
+    .take(REMINDER_BATCH);
+
+  for (const row of reminderCandidates) {
+    const rental = await ctx.db.get("rentals", row._id);
+    if (rental === null || !endReminderDue(rental, now)) continue;
+
+    const { equipmentName, maxEnd } = await evaluateExtension(ctx, rental, now);
+
+    await notify(ctx, {
+      userId: rental.userId,
+      type: "end_reminder",
+      rentalId: rental._id,
+      params: {
+        equipmentName,
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+        nowMs: now,
+        extendUntil: maxEnd,
+      },
+    });
+    await ctx.db.patch("rentals", rental._id, { endReminderSentAt: now });
+    endReminders += 1;
+  }
+
+  return { expired, cancelledNotReturned, pickupNotified, endReminders };
 }
 
 export const tick = internalMutation({
@@ -164,6 +202,7 @@ export const tick = internalMutation({
     expired: v.number(),
     cancelledNotReturned: v.number(),
     pickupNotified: v.number(),
+    endReminders: v.number(),
   }),
   handler: (ctx) => runTick(ctx, Date.now()),
 });
