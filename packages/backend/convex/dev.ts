@@ -62,7 +62,7 @@ export const shiftRental = internalMutation({
       reservedEnd,
       pickupNotifiedAt: undefined,
     });
-    const pickupNotified = await reevaluateEquipment(ctx, rental.equipmentId, now);
+    const { pickupNotified } = await reevaluateEquipment(ctx, rental.equipmentId, now);
     return { rentalId: rental._id, reservedStart, reservedEnd, pickupNotified };
   },
 });

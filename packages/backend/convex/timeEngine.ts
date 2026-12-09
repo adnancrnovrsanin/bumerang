@@ -4,7 +4,8 @@ import { type MutationCtx, internalMutation } from "./_generated/server";
 import { evaluateExtension } from "./lib/extensionInputs";
 import { notify } from "./lib/notify";
 import { endReminderDue } from "./lib/rentalLifecycle";
-import { expiryOutcome, pickupNotificationsDue } from "./lib/rentalTimeline";
+import { equipmentNoticesDue, expiryOutcome } from "./lib/rentalTimeline";
+import { belgradeDayStart, endOfNextWorkingDay } from "./lib/time";
 
 const HOUR_MS = 3_600_000;
 const EXPIRY_BATCH = 100;
@@ -12,17 +13,26 @@ const REMINDER_BATCH = 100;
 const WINDOW_BATCH = 200;
 const FALLBACK_EQUIPMENT_NAME = "Oprema";
 
+export type EquipmentNoticeCounts = {
+  pickupNotified: number;
+  lateWarned: number;
+  returnedNotified: number;
+};
+
+const NO_NOTICES: EquipmentNoticeCounts = { pickupNotified: 0, lateWarned: 0, returnedNotified: 0 };
+
 /**
- * Sends the pickup notification to every reservation of this unit whose pickup
- * window is open and whose equipment is free. Returns how many were sent.
+ * Sends every per-unit notice owed to the reservations of this unit: pickup
+ * available, predecessor late, predecessor returned (merged with pickup when
+ * the window is open). Returns how many of each were sent.
  */
 export async function reevaluateEquipment(
   ctx: MutationCtx,
   equipmentId: Id<"equipment">,
   now: number,
-): Promise<number> {
+): Promise<EquipmentNoticeCounts> {
   const equipment = await ctx.db.get("equipment", equipmentId);
-  if (equipment === null || equipment.status !== "available") return 0;
+  if (equipment === null || equipment.status !== "available") return { ...NO_NOTICES };
 
   // Read by start time, nearest first: by_equipment_and_state orders by
   // _creationTime, so with 50+ reservations on a unit the ones that matter now
@@ -35,7 +45,6 @@ export async function reevaluateEquipment(
     )
     .order("desc")
     .take(50);
-  const reserved = nearest.filter((r) => r.state === "reserved");
   const activeRental = await ctx.db
     .query("rentals")
     .withIndex("by_equipment_and_state", (q) =>
@@ -43,22 +52,72 @@ export async function reevaluateEquipment(
     )
     .first();
 
-  const due = pickupNotificationsDue({ reserved, activeRental, now });
-  for (const rental of due) {
-    await notify(ctx, {
-      userId: rental.userId,
-      type: "pickup_available",
-      rentalId: rental._id,
-      params: {
-        equipmentName: equipment.name,
-        reservedStart: rental.reservedStart,
-        reservedEnd: rental.reservedEnd,
-        nowMs: now,
-      },
-    });
-    await ctx.db.patch("rentals", rental._id, { pickupNotifiedAt: now });
+  const todayStartMs = belgradeDayStart(now);
+  const merged = new Map(nearest.map((r) => [r._id, r]));
+  if (activeRental !== null) {
+    if (activeRental.overdueSince !== undefined || activeRental.reservedEnd <= now) {
+      // Reservations behind an overdue holder: from its reserved end to the end of the next working day.
+      const behind = await ctx.db
+        .query("rentals")
+        .withIndex("by_equipment_and_reservedStart", (q) =>
+          q
+            .eq("equipmentId", equipmentId)
+            .gte("reservedStart", activeRental.reservedEnd)
+            .lt("reservedStart", endOfNextWorkingDay(todayStartMs)),
+        )
+        .order("asc")
+        .take(50);
+      for (const r of behind) merged.set(r._id, r);
+    }
+  } else {
+    // Just returned: reservations that started up to 12 h ago may still be owed a notice.
+    const recent = await ctx.db
+      .query("rentals")
+      .withIndex("by_equipment_and_reservedStart", (q) =>
+        q.eq("equipmentId", equipmentId).gte("reservedStart", now - 12 * HOUR_MS),
+      )
+      .order("asc")
+      .take(50);
+    for (const r of recent) merged.set(r._id, r);
   }
-  return due.length;
+  const reserved = [...merged.values()].filter((r) => r.state === "reserved");
+
+  const counts = { ...NO_NOTICES };
+  for (const { rental, kind } of equipmentNoticesDue({ reserved, activeRental, now, todayStartMs })) {
+    const params = {
+      equipmentName: equipment.name,
+      reservedStart: rental.reservedStart,
+      reservedEnd: rental.reservedEnd,
+      nowMs: now,
+    };
+    if (kind === "pickup_available") {
+      await notify(ctx, { userId: rental.userId, type: "pickup_available", rentalId: rental._id, params });
+      await ctx.db.patch("rentals", rental._id, { pickupNotifiedAt: now });
+      counts.pickupNotified += 1;
+    } else if (kind === "predecessor_late") {
+      await notify(ctx, { userId: rental.userId, type: "predecessor_late", rentalId: rental._id, params });
+      await ctx.db.patch("rentals", rental._id, { lateWarnedAt: now });
+      counts.lateWarned += 1;
+    } else if (kind === "predecessor_returned") {
+      await notify(ctx, { userId: rental.userId, type: "predecessor_returned", rentalId: rental._id, params });
+      await ctx.db.patch("rentals", rental._id, { predecessorReturnedNotifiedAt: now });
+      counts.returnedNotified += 1;
+    } else {
+      await notify(ctx, {
+        userId: rental.userId,
+        type: "predecessor_returned",
+        rentalId: rental._id,
+        params: { ...params, pickupNow: true },
+      });
+      await ctx.db.patch("rentals", rental._id, {
+        predecessorReturnedNotifiedAt: now,
+        pickupNotifiedAt: now,
+      });
+      counts.pickupNotified += 1;
+      counts.returnedNotified += 1;
+    }
+  }
+  return counts;
 }
 
 /** One pass of the time engine at `now`: expire unpicked reservations, open pickup windows, and send end reminders. */
@@ -69,11 +128,15 @@ export async function runTick(
   expired: number;
   cancelledNotReturned: number;
   pickupNotified: number;
+  lateWarned: number;
+  returnedNotified: number;
   endReminders: number;
 }> {
   let expired = 0;
   let cancelledNotReturned = 0;
   let pickupNotified = 0;
+  let lateWarned = 0;
+  let returnedNotified = 0;
   let endReminders = 0;
 
   const ended = await ctx.db
@@ -149,7 +212,10 @@ export async function runTick(
       });
       cancelledNotReturned += 1;
     }
-    pickupNotified += await reevaluateEquipment(ctx, rental.equipmentId, now);
+    const counts = await reevaluateEquipment(ctx, rental.equipmentId, now);
+    pickupNotified += counts.pickupNotified;
+    lateWarned += counts.lateWarned;
+    returnedNotified += counts.returnedNotified;
   }
 
   const opening = await ctx.db
@@ -161,7 +227,10 @@ export async function runTick(
   const equipmentIds = new Set<Id<"equipment">>();
   for (const row of opening) equipmentIds.add(row.equipmentId);
   for (const equipmentId of equipmentIds) {
-    pickupNotified += await reevaluateEquipment(ctx, equipmentId, now);
+    const counts = await reevaluateEquipment(ctx, equipmentId, now);
+    pickupNotified += counts.pickupNotified;
+    lateWarned += counts.lateWarned;
+    returnedNotified += counts.returnedNotified;
   }
 
   const reminderCandidates = await ctx.db
@@ -193,7 +262,7 @@ export async function runTick(
     endReminders += 1;
   }
 
-  return { expired, cancelledNotReturned, pickupNotified, endReminders };
+  return { expired, cancelledNotReturned, pickupNotified, lateWarned, returnedNotified, endReminders };
 }
 
 export const tick = internalMutation({
@@ -202,6 +271,8 @@ export const tick = internalMutation({
     expired: v.number(),
     cancelledNotReturned: v.number(),
     pickupNotified: v.number(),
+    lateWarned: v.number(),
+    returnedNotified: v.number(),
     endReminders: v.number(),
   }),
   handler: (ctx) => runTick(ctx, Date.now()),

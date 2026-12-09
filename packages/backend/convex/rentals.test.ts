@@ -15,6 +15,7 @@ import schema from "./schema";
 const modules = import.meta.glob("./**/*.ts");
 
 const MON = { year: 2026, month: 12, day: 7 };
+const TUE = { year: 2026, month: 12, day: 8 };
 const FRI = { year: 2026, month: 12, day: 11 };
 const at = (h: number, m = 0, d = MON) => slotToMs(d, h, m);
 
@@ -173,6 +174,10 @@ async function setupFixture() {
     paymentStatus?: "unpaid" | "paid";
     endReminderSentAt?: number;
     pickupNotifiedAt?: number;
+    overdueSince?: number;
+    lastOverdueReminderAt?: number;
+    lateWarnedAt?: number;
+    predecessorReturnedNotifiedAt?: number;
   }) {
     const number = ++syntheticRentalSeq;
     const referenceNumber = formatReferenceNumber(2026, number);
@@ -1150,5 +1155,74 @@ describe("pickupPoints.get", () => {
       }
     });
     expect(await asAdmin.query(api.pickupPoints.get, {})).toBeNull();
+  });
+});
+
+describe("predecessor notices", () => {
+  async function overdueSony(fx: Awaited<ReturnType<typeof setupFixture>>) {
+    return fx.insertRental({ userId: fx.ivanaId, equipmentId: fx.sonyId, state: "active", reservedStart: at(8), reservedEnd: at(10), actualStart: at(8), pricePerHour: 450, overdueSince: at(10) });
+  }
+  const ofType = <T extends { type: string }>(rows: T[], type: string) =>
+    rows.filter((n) => n.type === type);
+
+  test("a new reservation on an overdue unit is warned at once", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(14));
+    const fx = await setupFixture();
+    await overdueSony(fx);
+    const result = await fx.asMarko.mutation(api.reservations.create, {
+      equipmentId: fx.sonyId, dayStartMs: belgradeDayStart(at(0, 0, TUE)), startHour: 9, endHour: 11,
+    });
+    if (result.status !== "ok") throw new Error(result.status);
+    const warned = ofType(await fx.notificationsOf(fx.markoId), "predecessor_late");
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toMatchObject({
+      rentalId: result.rentalId,
+      title: "Oprema kasni sa vraćanjem",
+      body: "Sony Alpha A7 IV · Uto, 8. 12. 09:00–11:00: prethodni korisnik još nije vratio opremu. Možeš da zameniš primerak ili otkažeš rezervaciju.",
+    });
+    // The fake clock advances 1 ms before the mutation reads Date.now().
+    const stamp = (await fx.getRental(result.rentalId)).lateWarnedAt;
+    expect(stamp).toBeGreaterThanOrEqual(at(14));
+    expect(stamp).toBeLessThan(at(14, 1));
+  });
+
+  test("swapping clears both stamps and the new unit does not inherit the warning", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(14));
+    const fx = await setupFixture();
+    await overdueSony(fx);
+    const id = await fx.insertRental({ userId: fx.markoId, equipmentId: fx.sonyId, state: "reserved", reservedStart: at(9, 0, TUE), reservedEnd: at(11, 0, TUE), pricePerHour: 450, lateWarnedAt: at(10), predecessorReturnedNotifiedAt: at(11) });
+    expect(await fx.asMarko.mutation(api.reservations.swapEquipment, { rentalId: id, targetEquipmentId: fx.canonId })).toMatchObject({ status: "ok" });
+    const row = await fx.getRental(id);
+    expect(row.equipmentId).toBe(fx.canonId);
+    expect(row.lateWarnedAt).toBeUndefined();
+    expect(row.predecessorReturnedNotifiedAt).toBeUndefined();
+    const marko = await fx.notificationsOf(fx.markoId);
+    expect(ofType(marko, "predecessor_late")).toHaveLength(0);
+    expect(ofType(marko, "predecessor_returned")).toHaveLength(0);
+  });
+
+  test("a return after an overdue sends one merged notice, one plain notice, and nothing to the unwarned", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const fx = await setupFixture();
+    const ivanaRental = await overdueSony(fx);
+    const open = await fx.insertRental({ userId: fx.markoId, equipmentId: fx.sonyId, state: "reserved", reservedStart: at(11), reservedEnd: at(13), pricePerHour: 450, lateWarnedAt: at(10) });
+    const later = await fx.insertRental({ userId: fx.markoId, equipmentId: fx.sonyId, state: "reserved", reservedStart: at(15), reservedEnd: at(17), pricePerHour: 450, lateWarnedAt: at(10) });
+    await fx.insertRental({ userId: fx.markoId, equipmentId: fx.sonyId, state: "reserved", reservedStart: at(9, 0, TUE), reservedEnd: at(11, 0, TUE), pricePerHour: 450 });
+    const photoId = await fx.storeBlob();
+    vi.setSystemTime(at(11, 30));
+    expect(await fx.asIvana.mutation(api.rentals.completeReturn, { rentalId: ivanaRental, qrPayload: PLACE_QR, photoIds: [photoId] })).toMatchObject({ status: "ok" });
+
+    const marko = await fx.notificationsOf(fx.markoId);
+    expect(ofType(marko, "pickup_available")).toHaveLength(0);
+    const returned = ofType(marko, "predecessor_returned");
+    expect(returned.map((n) => [n.rentalId, n.body])).toEqual([
+      [open, "Sony Alpha A7 IV je ponovo na mestu za preuzimanje. Tvoja rezervacija danas 11:00–13:00 važi. Preuzimanje je moguće."],
+      [later, "Sony Alpha A7 IV je ponovo na mestu za preuzimanje. Tvoja rezervacija danas 15:00–17:00 važi."],
+    ]);
+    expect(await fx.getRental(open)).toMatchObject({ predecessorReturnedNotifiedAt: at(11, 30), pickupNotifiedAt: at(11, 30) });
+    expect(marko).toHaveLength(2);
   });
 });

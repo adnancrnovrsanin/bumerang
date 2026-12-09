@@ -935,6 +935,8 @@ export const swapEquipment = mutation({
     await ctx.db.patch("rentals", rental._id, {
       equipmentId: target._id,
       pricePerHour: target.pricePerHour,
+      lateWarnedAt: undefined,
+      predecessorReturnedNotifiedAt: undefined,
     });
     await reevaluateEquipment(ctx, rental.equipmentId, now);
     await reevaluateEquipment(ctx, target._id, now);
