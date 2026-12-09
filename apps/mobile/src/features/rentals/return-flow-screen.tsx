@@ -135,10 +135,10 @@ function ReturnStep3Summary({
 
       <ListGroup>
         <ListGroup.Item accessible accessibilityLabel={`Oprema: ${result.equipmentName}`}>
-          <ListGroup.ItemContent>
+          <ListGroup.ItemContent className="flex-none shrink-0">
             <ListGroup.ItemTitle>Oprema</ListGroup.ItemTitle>
           </ListGroup.ItemContent>
-          <ListGroup.ItemSuffix>
+          <ListGroup.ItemSuffix className="min-w-0 flex-1 items-end">
             <Typography type="body-sm" weight="medium" numberOfLines={1}>
               {result.equipmentName}
             </Typography>
@@ -146,11 +146,11 @@ function ReturnStep3Summary({
         </ListGroup.Item>
         <Separator className="mx-4" />
         <ListGroup.Item accessible accessibilityLabel={`Vreme: ${timeValue}`}>
-          <ListGroup.ItemContent>
+          <ListGroup.ItemContent className="flex-none shrink-0">
             <ListGroup.ItemTitle>Vreme</ListGroup.ItemTitle>
           </ListGroup.ItemContent>
-          <ListGroup.ItemSuffix>
-            <Typography type="body-sm" weight="medium" className="tabular-nums">
+          <ListGroup.ItemSuffix className="min-w-0 flex-1 items-end">
+            <Typography type="body-sm" weight="medium" align="end" className="tabular-nums">
               {timeValue}
             </Typography>
           </ListGroup.ItemSuffix>
@@ -303,6 +303,10 @@ export function ReturnFlowScreen({ rentalId }: { rentalId: string }): JSX.Elemen
         setStep2Error({ kind: 'denied' });
       } else if (captured.status === 'invalid') {
         setStep2Error({ kind: 'message', title: captured.message });
+      }
+    } catch {
+      if (isMountedRef.current) {
+        setStep2Error({ kind: 'message', title: 'Snimanje fotografije nije uspelo.' });
       }
     } finally {
       if (isMountedRef.current) {
