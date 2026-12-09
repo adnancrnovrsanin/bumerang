@@ -109,7 +109,7 @@ export function RentalCloseDialog({
   const closeRental = useGuardedMutation(api.adminRentalClose.close);
 
   const [formError, setFormError] = useState<string | null>(null);
-  const [hasClosed, setHasClosed] = useState(false);
+  const [closeSucceeded, setCloseSucceeded] = useState(false);
   const submittingRef = useRef(false);
 
   const form = useForm<RentalCloseValues>({
@@ -121,11 +121,15 @@ export function RentalCloseDialog({
   const chosenStatus = useWatch({ control: form.control, name: "equipmentStatus" });
   const isPending = form.formState.isSubmitting;
 
+  // Forget a finished close once the dialog is shut, so the next open starts clean.
+  if (!isOpen && closeSucceeded) {
+    setCloseSucceeded(false);
+  }
+
   function handleOpenChange(open: boolean) {
     if (!open) {
       form.reset();
       setFormError(null);
-      setHasClosed(false);
     }
     onOpenChange(open);
   }
@@ -143,7 +147,7 @@ export function RentalCloseDialog({
         note: values.note,
         equipmentStatus: values.equipmentStatus,
       });
-      setHasClosed(true);
+      setCloseSucceeded(true);
       handleOpenChange(false);
       const cancelled = formatCancelledToast(result.cancelledCount);
       toast.success("Iznajmljivanje je zatvoreno.", {
@@ -174,7 +178,10 @@ export function RentalCloseDialog({
   const overdueInfo = preview ? getRentalOverdueInfo(preview.rental, nowMs) : null;
   const lockMessage = (() => {
     if (preview === null) return "Iznajmljivanje nije pronađeno.";
-    if (preview === undefined || hasClosed || preview.rental.state === "active") return null;
+    // Our own close flips the live preview to "closed" before the dialog is gone; that is not a lock.
+    if (preview === undefined || isPending || closeSucceeded || preview.rental.state === "active") {
+      return null;
+    }
     return preview.rental.state === "completed"
       ? "Korisnik je u međuvremenu vratio opremu."
       : "Iznajmljivanje je već zatvoreno.";
@@ -275,7 +282,9 @@ export function RentalCloseDialog({
               />
 
               {preview != null && chosenStatus !== null ? (
-                <Alert status={cancelling ? "warning" : "default"}>
+                <Alert
+                  status={cancelling && preview.reservedToCancel.total > 0 ? "warning" : "default"}
+                >
                   <Alert.Indicator />
                   <Alert.Content>
                     <Alert.Title>

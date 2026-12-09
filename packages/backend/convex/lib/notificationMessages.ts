@@ -48,7 +48,7 @@ function zeroAwareAmount(amount: number): string {
   return amount === 0 ? "Iznos: 0 din, nemaš šta da platiš." : `Iznos: ${formatDinars(amount)}.`;
 }
 
-/** Builds the title and body of a notification; S7 adds further cancel reasons. */
+/** Builds the title and body of a notification; only the "user" cancel reason is still unsupported. */
 export function notificationContent(
   type: NotificationTemplateType,
   params: NotificationContentParams,

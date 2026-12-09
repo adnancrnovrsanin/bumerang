@@ -19,6 +19,9 @@ export type RentalCompletionSummary = {
 /**
  * Finalizes an Aktivno rental at `endAt`, computes its final amount and payment
  * status, notifies the user, and re-evaluates queued reservations on the unit.
+ * A `return` ends it as Završeno (completed) and stores the return photos; a
+ * `close` ends it as Zatvoreno (closed) with the admin's `closeNote` and
+ * `closedBy`, and has no photos.
  */
 export async function finalizeRental(
   ctx: MutationCtx,

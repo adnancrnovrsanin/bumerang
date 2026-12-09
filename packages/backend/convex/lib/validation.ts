@@ -217,7 +217,7 @@ export function buildUserSearchText(fields: {
     .join(" ");
 }
 
-/** Admin status note (close, extension reason): trimmed and between 5 and 200 code points. */
+/** Admin status note (close, S7 equipment status-change reason): trimmed and between 5 and 200 code points. */
 export function statusReasonError(text: string): string | null {
   const trimmed = text.trim();
   if (trimmed === "") {
