@@ -11,6 +11,7 @@ const UNREAD_COUNT_CAP = 100;
 const notificationTargetValidator = v.union(
   v.null(),
   v.object({ kind: v.literal("reservation"), rentalId: v.id("rentals") }),
+  v.object({ kind: v.literal("active"), rentalId: v.id("rentals") }),
   v.object({ kind: v.literal("history") }),
 );
 
@@ -35,7 +36,7 @@ function targetFor(rental: Doc<"rentals"> | null) {
     case "expired":
       return { kind: "history" as const };
     case "active":
-      return null;
+      return { kind: "active" as const, rentalId: rental._id };
   }
 }
 

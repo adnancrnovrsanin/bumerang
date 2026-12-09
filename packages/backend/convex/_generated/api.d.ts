@@ -11,6 +11,7 @@
 import type * as adminRentals from "../adminRentals.js";
 import type * as auth from "../auth.js";
 import type * as catalog from "../catalog.js";
+import type * as clock from "../clock.js";
 import type * as counters from "../counters.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
@@ -30,6 +31,7 @@ import type * as lib_notify from "../lib/notify.js";
 import type * as lib_occupancy from "../lib/occupancy.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_reference from "../lib/reference.js";
+import type * as lib_rentalLifecycle from "../lib/rentalLifecycle.js";
 import type * as lib_rentalListRead from "../lib/rentalListRead.js";
 import type * as lib_rentalMeta from "../lib/rentalMeta.js";
 import type * as lib_rentalTimeline from "../lib/rentalTimeline.js";
@@ -39,6 +41,7 @@ import type * as lib_time from "../lib/time.js";
 import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as notifications from "../notifications.js";
+import type * as rentals from "../rentals.js";
 import type * as reservations from "../reservations.js";
 import type * as seed from "../seed.js";
 import type * as timeEngine from "../timeEngine.js";
@@ -54,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   adminRentals: typeof adminRentals;
   auth: typeof auth;
   catalog: typeof catalog;
+  clock: typeof clock;
   counters: typeof counters;
   crons: typeof crons;
   dashboard: typeof dashboard;
@@ -73,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   "lib/occupancy": typeof lib_occupancy;
   "lib/pricing": typeof lib_pricing;
   "lib/reference": typeof lib_reference;
+  "lib/rentalLifecycle": typeof lib_rentalLifecycle;
   "lib/rentalListRead": typeof lib_rentalListRead;
   "lib/rentalMeta": typeof lib_rentalMeta;
   "lib/rentalTimeline": typeof lib_rentalTimeline;
@@ -82,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   "lib/uploads": typeof lib_uploads;
   "lib/validation": typeof lib_validation;
   notifications: typeof notifications;
+  rentals: typeof rentals;
   reservations: typeof reservations;
   seed: typeof seed;
   timeEngine: typeof timeEngine;

@@ -16,6 +16,7 @@ export type AppErrorData = {
   code: AppErrorCode;
   message: string;
   field?: string;
+  reason?: string;
 };
 
 export type FieldValidationError<F extends string = string> = {
@@ -40,6 +41,9 @@ export function isAppErrorData(value: unknown): value is AppErrorData {
     return false;
   }
   if (candidate.field !== undefined && typeof candidate.field !== "string") {
+    return false;
+  }
+  if (candidate.reason !== undefined && typeof candidate.reason !== "string") {
     return false;
   }
   return true;

@@ -92,7 +92,7 @@ async function setup() {
     const n2 = await note("reservation_expired", r2);
     const n3 = await note("rental_started", r3);
     const n4 = await note("payment_received");
-    return { r1, n1, n2, n3, n4 };
+    return { r1, r3, n1, n2, n3, n4 };
   });
 
   return { t, asMarko, asIvana, ivanaId, ...ids };
@@ -103,14 +103,14 @@ afterEach(() => {
 });
 
 test("list is newest first with isRead and a target derived from the rental state", async () => {
-  const { asMarko, asIvana, r1, n1, n2, n3, n4 } = await setup();
+  const { asMarko, asIvana, r1, r3, n1, n2, n3, n4 } = await setup();
   const page = await asMarko.query(api.notifications.list, {
     paginationOpts: { numItems: 20, cursor: null },
   });
   expect(page.page.map((n) => n._id)).toEqual([n4, n3, n2, n1]);
   expect(page.page.map((n) => n.target)).toEqual([
     null,
-    null,
+    { kind: "active", rentalId: r3 },
     { kind: "history" },
     { kind: "reservation", rentalId: r1 },
   ]);

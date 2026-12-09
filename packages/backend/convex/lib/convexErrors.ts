@@ -5,9 +5,18 @@ import type { AppErrorCode, AppErrorData } from "./errors";
 export function appError(
   code: AppErrorCode,
   message: string,
-  field?: string,
+  extra?: string | { field?: string; reason?: string },
 ): ConvexError<AppErrorData> {
-  return new ConvexError<AppErrorData>(
-    field === undefined ? { code, message } : { code, message, field },
-  );
+  const payload: AppErrorData = { code, message };
+  if (typeof extra === "string") {
+    payload.field = extra;
+  } else if (extra !== undefined) {
+    if (extra.field !== undefined) {
+      payload.field = extra.field;
+    }
+    if (extra.reason !== undefined) {
+      payload.reason = extra.reason;
+    }
+  }
+  return new ConvexError<AppErrorData>(payload);
 }
