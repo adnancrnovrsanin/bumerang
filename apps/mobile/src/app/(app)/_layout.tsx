@@ -51,6 +51,7 @@ export default function AppLayout() {
             headerShown: false,
           }}
         />
+        <Stack.Screen name="aktivno/[id]/prijava" options={{ title: 'Prijava problema' }} />
       </Stack>
     </CatalogFilterProvider>
   );

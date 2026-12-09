@@ -189,6 +189,16 @@ export function ActiveRentalDetail({
             <Button.Label>Produži</Button.Label>
           </Button>
         ) : null}
+        <Button
+          variant="ghost"
+          onPress={() =>
+            router.push({
+              pathname: '/aktivno/[id]/prijava',
+              params: { id: rental.rentalId },
+            })
+          }>
+          <Button.Label>Prijavi problem</Button.Label>
+        </Button>
       </View>
     </View>
   );
