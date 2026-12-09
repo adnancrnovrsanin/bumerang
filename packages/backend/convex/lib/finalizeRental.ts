@@ -24,7 +24,9 @@ export async function finalizeRental(
   ctx: MutationCtx,
   rental: Doc<"rentals">,
   endAt: number,
-  how: { kind: "return"; photoIds: Id<"_storage">[] },
+  how:
+    | { kind: "return"; photoIds: Id<"_storage">[] }
+    | { kind: "close"; note: string; closedBy: Id<"users"> },
 ): Promise<RentalCompletionSummary> {
   if (rental.state !== "active" || rental.actualStart === undefined) {
     throw new Error("Iznajmljivanje nije aktivno.");
@@ -37,25 +39,27 @@ export async function finalizeRental(
   const equipment = await ctx.db.get("equipment", rental.equipmentId);
   const equipmentName = equipment?.name ?? "Oprema";
 
-  await ctx.db.patch("rentals", rental._id, {
-    state: "completed",
-    actualEnd: endAt,
-    amount,
-    returnPhotoIds: how.photoIds,
-    ...(amount === 0
+  const payment =
+    amount === 0
       ? {
           paymentStatus: "paid" as const,
           paymentMethod: "none" as const,
           paidAt: endAt,
         }
-      : {
-          paymentStatus: "unpaid" as const,
-        }),
+      : { paymentStatus: "unpaid" as const };
+
+  await ctx.db.patch("rentals", rental._id, {
+    ...(how.kind === "return"
+      ? { state: "completed" as const, returnPhotoIds: how.photoIds }
+      : { state: "closed" as const, closeNote: how.note, closedBy: how.closedBy }),
+    actualEnd: endAt,
+    amount,
+    ...payment,
   });
 
   await notify(ctx, {
     userId: rental.userId,
-    type: "rental_completed",
+    type: how.kind === "return" ? "rental_completed" : "rental_closed",
     rentalId: rental._id,
     params: {
       equipmentName,
@@ -65,6 +69,7 @@ export async function finalizeRental(
       actualStart,
       actualEnd: endAt,
       amount,
+      ...(how.kind === "close" ? { note: how.note } : {}),
     },
   });
 
@@ -76,7 +81,7 @@ export async function finalizeRental(
     actualStart,
     actualEnd: endAt,
     pricePerHour: rental.pricePerHour,
-    photoCount: how.photoIds.length,
+    photoCount: how.kind === "return" ? how.photoIds.length : 0,
     paymentStatus,
     releasedRestOfTerm: endAt < rental.reservedEnd,
     equipmentName,

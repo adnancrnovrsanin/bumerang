@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as adminRentalClose from "../adminRentalClose.js";
 import type * as adminRentals from "../adminRentals.js";
 import type * as auth from "../auth.js";
 import type * as catalog from "../catalog.js";
@@ -25,6 +26,7 @@ import type * as lib_convexErrors from "../lib/convexErrors.js";
 import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentDayAvailability from "../lib/equipmentDayAvailability.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
+import type * as lib_equipmentStatus from "../lib/equipmentStatus.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_extensionInputs from "../lib/extensionInputs.js";
 import type * as lib_finalizeRental from "../lib/finalizeRental.js";
@@ -57,6 +59,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  adminRentalClose: typeof adminRentalClose;
   adminRentals: typeof adminRentals;
   auth: typeof auth;
   catalog: typeof catalog;
@@ -74,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   "lib/counters": typeof lib_counters;
   "lib/equipmentDayAvailability": typeof lib_equipmentDayAvailability;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
+  "lib/equipmentStatus": typeof lib_equipmentStatus;
   "lib/errors": typeof lib_errors;
   "lib/extensionInputs": typeof lib_extensionInputs;
   "lib/finalizeRental": typeof lib_finalizeRental;
