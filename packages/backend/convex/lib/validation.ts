@@ -10,6 +10,8 @@ export const EQUIPMENT_NAME_MAX = 120;
 export const EQUIPMENT_DESCRIPTION_MAX = 1000;
 export const PROBLEM_DESCRIPTION_MIN = 10;
 export const PROBLEM_DESCRIPTION_MAX = 300;
+export const STATUS_REASON_MIN = 5;
+export const STATUS_REASON_MAX = 200;
 export const INSPECTION_PERIOD_MIN = 7;
 export const INSPECTION_PERIOD_MAX = 365;
 export const EQUIPMENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
@@ -213,4 +215,20 @@ export function buildUserSearchText(fields: {
     .map((part) => part.trim().toLowerCase())
     .filter((part) => part.length > 0)
     .join(" ");
+}
+
+/** Admin status note (close, extension reason): trimmed and between 5 and 200 code points. */
+export function statusReasonError(text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed === "") {
+    return "Unesi napomenu.";
+  }
+  const length = [...trimmed].length;
+  if (length < STATUS_REASON_MIN) {
+    return `Napomena ima najmanje ${STATUS_REASON_MIN} znakova.`;
+  }
+  if (length > STATUS_REASON_MAX) {
+    return `Napomena ima najviše ${STATUS_REASON_MAX} znakova.`;
+  }
+  return null;
 }

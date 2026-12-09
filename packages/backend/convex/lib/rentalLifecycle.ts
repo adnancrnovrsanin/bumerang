@@ -16,6 +16,7 @@ import {
   pickupWindowStart,
   slotToMs,
 } from "./time";
+import { statusReasonError } from "./validation";
 
 const HOUR_MS = 3_600_000;
 
@@ -112,22 +113,24 @@ export function pickupAvailableFromMessage(windowStartMs: number): string {
   return `Preuzimanje je moguće od ${formatBelgradeTime(windowStartMs)}.`;
 }
 
-/** Formats the closed pickup-and-return place message with the next Belgrade 08:00 opening day. */
-export function placeClosedMessage(now: number): string {
+/** Day label for the next Belgrade 08:00 return opening: "danas", "sutra" or the genitive weekday. */
+export function returnPossibleDayLabel(now: number): string {
   const next = nextReturnPossibleAt(now);
   const nowDay = belgradeDayStart(now);
   const nextDay = belgradeDayStart(next);
 
-  let dayLabel: string;
   if (nextDay === nowDay) {
-    dayLabel = "danas";
-  } else if (nextDay === addCalendarDays(nowDay, 1)) {
-    dayLabel = "sutra";
-  } else {
-    dayLabel = WEEKDAY_GENITIVE[belgradeParts(next).weekday];
+    return "danas";
   }
+  if (nextDay === addCalendarDays(nowDay, 1)) {
+    return "sutra";
+  }
+  return WEEKDAY_GENITIVE[belgradeParts(next).weekday];
+}
 
-  return `Mesto je zatvoreno. Vraćanje je moguće od ${dayLabel} u 08:00.`;
+/** Formats the closed pickup-and-return place message with the next Belgrade 08:00 opening day. */
+export function placeClosedMessage(now: number): string {
+  return `Mesto je zatvoreno. Vraćanje je moguće od ${returnPossibleDayLabel(now)} u 08:00.`;
 }
 
 /** Evaluates pickup eligibility and QR code match in deterministic rule order. */
@@ -431,4 +434,29 @@ export function activeRentalSnapshot(
     overdueMinutes,
     minutesLeft,
   };
+}
+
+export type CloseRejectReason = "not_active" | "not_overdue" | "invalid_note";
+
+/** Evaluates whether an admin may close an overdue rental, and returns the trimmed note. */
+export function closeDecision(p: {
+  rental: { state: RentalState; reservedEnd: number; overdueSince?: number };
+  note: string;
+  now: number;
+}): { ok: true; note: string } | (Rejection<CloseRejectReason> & { field?: "note" }) {
+  if (p.rental.state !== "active") {
+    return { ok: false, reason: "not_active", message: NOT_ACTIVE_MESSAGE };
+  }
+  if (p.rental.overdueSince === undefined && p.now < p.rental.reservedEnd) {
+    return {
+      ok: false,
+      reason: "not_overdue",
+      message: "Iznajmljivanje još nije prekoračilo rezervisani kraj.",
+    };
+  }
+  const noteError = statusReasonError(p.note);
+  if (noteError !== null) {
+    return { ok: false, reason: "invalid_note", message: noteError, field: "note" };
+  }
+  return { ok: true, note: p.note.trim() };
 }

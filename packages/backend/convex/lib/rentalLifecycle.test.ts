@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
   activeRentalSnapshot,
+  closeDecision,
   endReminderDue,
   extensionOptions,
   findRunningReservation,
   pickupDecision,
   returnDecision,
+  returnPossibleDayLabel,
 } from "./rentalLifecycle";
 import { slotToMs } from "./time";
 
@@ -294,4 +296,31 @@ describe("activeRentalSnapshot", () => {
       overdueMinutes: 25,
     });
   });
+});
+
+describe("closeDecision", () => {
+  const active = { state: "active" as const, reservedEnd: at(10) };
+  test("rejects a rental that is not Aktivno before checking anything else", () => {
+    expect(closeDecision({ rental: { ...active, state: "completed" }, note: "x", now: at(11) })).toEqual({
+      ok: false, reason: "not_active", message: "Ovo iznajmljivanje više nije aktivno.",
+    });
+  });
+  test("rejects before the reserved end and accepts exactly at it", () => {
+    expect(closeDecision({ rental: active, note: "Oprema nije vraćena.", now: at(9, 59) })).toEqual({
+      ok: false, reason: "not_overdue", message: "Iznajmljivanje još nije prekoračilo rezervisani kraj.",
+    });
+    expect(closeDecision({ rental: active, note: "Oprema nije vraćena.", now: at(10) })).toEqual({ ok: true, note: "Oprema nije vraćena." });
+  });
+  test("rejects a short note on the note field and returns the trimmed note", () => {
+    expect(closeDecision({ rental: active, note: " abcd ", now: at(11) })).toEqual({
+      ok: false, reason: "invalid_note", message: "Napomena ima najmanje 5 znakova.", field: "note",
+    });
+    expect(closeDecision({ rental: active, note: "  Oprema nije vraćena.  ", now: at(11) })).toEqual({ ok: true, note: "Oprema nije vraćena." });
+  });
+});
+
+test("returnPossibleDayLabel", () => {
+  expect(returnPossibleDayLabel(at(7))).toBe("danas");
+  expect(returnPossibleDayLabel(at(20))).toBe("sutra");
+  expect(returnPossibleDayLabel(at(20, 0, FRI))).toBe("ponedeljka");
 });

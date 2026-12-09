@@ -20,6 +20,7 @@ import {
   parseIntegerInput,
   photoFileError,
   problemDescriptionError,
+  statusReasonError,
   userEmailError,
 } from "./validation";
 
@@ -151,5 +152,16 @@ describe("problemDescriptionError", () => {
     expect(problemDescriptionError(`  ${"a".repeat(10)}  `)).toBeNull();
     expect(problemDescriptionError("ž".repeat(300))).toBeNull();
     expect(problemDescriptionError("a".repeat(301))).toBe("Opis ima najviše 300 znakova.");
+  });
+});
+
+describe("statusReasonError", () => {
+  test("trims and enforces 5 to 200 characters", () => {
+    expect(statusReasonError("   ")).toBe("Unesi napomenu.");
+    expect(statusReasonError("abcd")).toBe("Napomena ima najmanje 5 znakova.");
+    expect(statusReasonError("  abcd  ")).toBe("Napomena ima najmanje 5 znakova.");
+    expect(statusReasonError(`  ${"a".repeat(5)}  `)).toBeNull();
+    expect(statusReasonError("ž".repeat(200))).toBeNull();
+    expect(statusReasonError("a".repeat(201))).toBe("Napomena ima najviše 200 znakova.");
   });
 });
