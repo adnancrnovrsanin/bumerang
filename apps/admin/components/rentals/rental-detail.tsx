@@ -45,6 +45,7 @@ import {
   type RentalState,
 } from "@/lib/rental-list";
 import { sanitizeReturnPath } from "@/lib/return-path";
+import { formatLateWarningLabel } from "@/lib/rental-close";
 import { useBelgradeTodayStartMs } from "@/lib/today";
 
 const RENTALS_PATH = "/iznajmljivanja";
@@ -577,6 +578,9 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
                           <span className="text-xs text-muted">
                             <BelgradeTimestamp ms={reservation.reservedStart} /> –{" "}
                             <BelgradeTimestamp ms={reservation.reservedEnd} />
+                          </span>
+                          <span className="text-xs text-muted">
+                            {formatLateWarningLabel(reservation.lateWarnedAt, todayStartMs)}
                           </span>
                         </NextLink>
                       </li>

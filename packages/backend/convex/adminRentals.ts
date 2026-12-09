@@ -133,6 +133,7 @@ export const AdminRentalDetail = v.object({
       userName: v.string(),
       reservedStart: v.number(),
       reservedEnd: v.number(),
+      lateWarnedAt: v.optional(v.number()),
     }),
   ),
   problemReports: v.array(
@@ -689,6 +690,7 @@ export const getDetail = query({
         userName: userNames.get(reservation.userId) ?? "Nepoznat korisnik",
         reservedStart: reservation.reservedStart,
         reservedEnd: reservation.reservedEnd,
+        ...(reservation.lateWarnedAt !== undefined ? { lateWarnedAt: reservation.lateWarnedAt } : {}),
       })),
       problemReports: reports.map((report, index) => ({
         _id: report._id,

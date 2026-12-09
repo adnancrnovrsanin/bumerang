@@ -370,3 +370,13 @@ test("filters by equipment and hides cancelled and expired rentals", async () =>
   if (expiredView.status !== "ok") return;
   expect(expiredView.rentals.some((r) => r._id === rentalIds[9010])).toBe(false);
 });
+
+test("getDetail carries lateWarnedAt on endangered reservations", async () => {
+  const { t, asAdmin, rentalIds } = await setupSeed();
+  const read = () => asAdmin.query(api.adminRentals.getDetail, { rentalId: rentalIds[9004], todayStartMs: TODAY });
+  const row = (await read())?.endangeredReservations.find((r) => r._id === rentalIds[9005]);
+  expect(row).toBeDefined();
+  expect(row?.lateWarnedAt).toBeUndefined();
+  await t.run((ctx) => ctx.db.patch("rentals", rentalIds[9005], { lateWarnedAt: TODAY + 3_600_000 }));
+  expect((await read())?.endangeredReservations.find((r) => r._id === rentalIds[9005])?.lateWarnedAt).toBe(TODAY + 3_600_000);
+});
