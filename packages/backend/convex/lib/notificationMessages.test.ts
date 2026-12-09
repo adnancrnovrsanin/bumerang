@@ -64,3 +64,56 @@ test("rental_completed with an amount and with 0 din", () => {
     .toBe("Sony Alpha A7 IV · 10:00–10:00 · 0 min. Iznos: 0 din, nemaš šta da platiš.");
   expect(() => notificationContent("rental_completed", { ...base, nowMs: 0, actualStart: 0 })).toThrow("Nedostaje obračun završetka");
 });
+
+const FRI = { year: 2026, month: 12, day: 11 };
+test("overdue first notice, with the return sentence outside working hours", () => {
+  expect(notificationContent("overdue", { ...base, nowMs: slotToMs(MON, 13), overdueKind: "first" })).toEqual({
+    title: "Rezervisani kraj je prošao",
+    body: "Sony Alpha A7 IV je trebalo da vratiš do 13:00. Obračun teče dok ne vratiš opremu, a do tada nema novih rezervacija ni produženja.",
+  });
+  expect(notificationContent("overdue", { ...base, reservedEnd: slotToMs(FRI, 20), nowMs: slotToMs(FRI, 20), overdueKind: "first" }).body).toBe(
+    "Sony Alpha A7 IV je trebalo da vratiš do 20:00. Obračun teče dok ne vratiš opremu, a do tada nema novih rezervacija ni produženja. Vraćanje je moguće od ponedeljka u 08:00.");
+});
+test("overdue reminder", () => {
+  expect(notificationContent("overdue", { ...base, nowMs: slotToMs(MON, 14, 30), overdueKind: "reminder", overdueMinutes: 90, currentAmount: 1250 })).toEqual({
+    title: "Kasniš sa vraćanjem",
+    body: "Sony Alpha A7 IV · kasniš 1 h 30 min. Trenutni iznos: 1.250 din. Vrati opremu na mesto za preuzimanje i vraćanje.",
+  });
+  expect(() => notificationContent("overdue", { ...base, nowMs: 0, overdueKind: "reminder" })).toThrow("Nedostaje podatak o prekoračenju");
+});
+test("predecessor_late names today or the day", () => {
+  expect(notificationContent("predecessor_late", { ...base, nowMs: slotToMs(MON, 9) })).toEqual({
+    title: "Oprema kasni sa vraćanjem",
+    body: "Sony Alpha A7 IV · danas 10:00–13:00: prethodni korisnik još nije vratio opremu. Možeš da zameniš primerak ili otkažeš rezervaciju.",
+  });
+  expect(notificationContent("predecessor_late", { ...base, nowMs: slotToMs(SUN, 18) }).body).toBe(
+    "Sony Alpha A7 IV · Pon, 7. 12. 10:00–13:00: prethodni korisnik još nije vratio opremu. Možeš da zameniš primerak ili otkažeš rezervaciju.");
+});
+test("predecessor_returned, plain and merged with pickup", () => {
+  expect(notificationContent("predecessor_returned", { ...base, nowMs: slotToMs(SUN, 18) })).toEqual({
+    title: "Oprema je vraćena",
+    body: "Sony Alpha A7 IV je ponovo na mestu za preuzimanje. Tvoja rezervacija Pon, 7. 12. 10:00–13:00 važi.",
+  });
+  expect(notificationContent("predecessor_returned", { ...base, nowMs: slotToMs(MON, 9, 30), pickupNow: true }).body).toBe(
+    "Sony Alpha A7 IV je ponovo na mestu za preuzimanje. Tvoja rezervacija danas 10:00–13:00 važi. Preuzimanje je moguće.");
+});
+test("reservation_cancelled because the equipment was withdrawn", () => {
+  const p = { ...base, nowMs: slotToMs(SUN, 18), cancelReason: "equipment_withdrawn" as const };
+  expect(notificationContent("reservation_cancelled", { ...p, withdrawnTo: "maintenance" })).toEqual({
+    title: "Rezervacija je otkazana",
+    body: "Sony Alpha A7 IV · Pon, 7. 12. · 10:00–13:00. Oprema je poslata na održavanje.",
+  });
+  expect(notificationContent("reservation_cancelled", { ...p, withdrawnTo: "excluded" }).body).toBe(
+    "Sony Alpha A7 IV · Pon, 7. 12. · 10:00–13:00. Oprema je isključena iz upotrebe.");
+  expect(() => notificationContent("reservation_cancelled", p)).toThrow("Nedostaje novi status opreme");
+});
+test("rental_closed with an amount and with 0 din", () => {
+  const p = { ...base, nowMs: slotToMs(MON, 15, 30), actualStart: slotToMs(MON, 8), actualEnd: slotToMs(MON, 15, 30), note: "Oprema nije vraćena." };
+  expect(notificationContent("rental_closed", { ...p, amount: 3375 })).toEqual({
+    title: "Administrator je zatvorio iznajmljivanje",
+    body: "Sony Alpha A7 IV · 08:00–15:30 · 7 h 30 min. Napomena: „Oprema nije vraćena.“. Iznos: 3.375 din.",
+  });
+  expect(notificationContent("rental_closed", { ...p, amount: 0 }).body).toBe(
+    "Sony Alpha A7 IV · 08:00–15:30 · 7 h 30 min. Napomena: „Oprema nije vraćena.“. Iznos: 0 din, nemaš šta da platiš.");
+  expect(() => notificationContent("rental_closed", { ...base, nowMs: 0 })).toThrow("Nedostaje obračun zatvaranja");
+});
