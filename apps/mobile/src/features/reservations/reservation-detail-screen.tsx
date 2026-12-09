@@ -1,5 +1,6 @@
 import { api } from '@bumerang/backend/convex/_generated/api';
 import { formatDinars } from '@bumerang/backend/convex/lib/pricing';
+import { pickupAvailableFromMessage } from '@bumerang/backend/convex/lib/rentalLifecycle';
 import { formatDurationHours } from '@bumerang/backend/convex/lib/reservationRules';
 import { useQuery } from 'convex/react';
 import { router, Stack } from 'expo-router';
@@ -33,7 +34,17 @@ function getNonUpcomingContent(effectiveState: NonUpcomingState): {
   title: string;
   description: string;
   icon: SymbolViewProps['name'];
+  action?: { label: string; href: '/rezervacije' | '/aktivno' };
 } {
+  if (effectiveState === 'active') {
+    return {
+      title: 'Iznajmljivanje je u toku',
+      description: 'Opremu si preuzeo. Prati je na tabu Aktivno.',
+      icon: { ios: 'clock', android: 'schedule', web: 'schedule' },
+      action: { label: 'Aktivno', href: '/aktivno' },
+    };
+  }
+
   if (effectiveState === 'cancelled') {
     return {
       title: 'Rezervacija je otkazana',
@@ -119,11 +130,13 @@ function DetailStatusEmptyView({
   title,
   description,
   icon,
+  action = { label: 'Moje rezervacije', href: '/rezervacije' },
 }: {
   screenTitle: string;
   title: string;
   description: string;
   icon: SymbolViewProps['name'];
+  action?: { label: string; href: '/rezervacije' | '/aktivno' };
 }): JSX.Element {
   const defaultForeground = useThemeColor('default-foreground');
 
@@ -139,8 +152,8 @@ function DetailStatusEmptyView({
           <EmptyState.Description>{description}</EmptyState.Description>
         </EmptyState.Header>
         <EmptyState.Content>
-          <Button variant="outline" onPress={() => router.dismissTo('/rezervacije')}>
-            <Button.Label>Moje rezervacije</Button.Label>
+          <Button variant="outline" onPress={() => router.dismissTo(action.href)}>
+            <Button.Label>{action.label}</Button.Label>
           </Button>
         </EmptyState.Content>
       </EmptyState>
@@ -186,6 +199,7 @@ export function ReservationDetailScreen({ rentalId }: { rentalId: string }): JSX
         title={emptyContent.title}
         description={emptyContent.description}
         icon={emptyContent.icon}
+        action={emptyContent.action}
       />
     );
   }
@@ -304,10 +318,29 @@ export function ReservationDetailScreen({ rentalId }: { rentalId: string }): JSX
       <View
         className="gap-2.5 border-t border-border bg-surface px-4 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-        {reservation.isPredecessorLate ? (
+        <View className="gap-1.5">
           <Button
             size="lg"
             variant="primary"
+            isDisabled={!reservation.isPickupWindowOpen}
+            onPress={() =>
+              router.push({
+                pathname: '/rezervacije/[id]/preuzimanje',
+                params: { id: reservation.rentalId },
+              })
+            }>
+            <Button.Label>Skeniraj QR i preuzmi</Button.Label>
+          </Button>
+          {!reservation.isPickupWindowOpen ? (
+            <Typography type="body-sm" color="muted" align="center" className="tabular-nums">
+              {pickupAvailableFromMessage(reservation.pickupWindowStartMs)}
+            </Typography>
+          ) : null}
+        </View>
+        {reservation.isPredecessorLate ? (
+          <Button
+            size="lg"
+            variant="outline"
             onPress={() =>
               router.push({
                 pathname: '/rezervacije/[id]/zamena',
