@@ -1,18 +1,21 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { type MutationCtx, mutation, query } from "./_generated/server";
 import { requireUser } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
 import { evaluateExtension } from "./lib/extensionInputs";
+import { finalizeRental } from "./lib/finalizeRental";
 import { notify } from "./lib/notify";
 import {
   EXTENSION_END_UNAVAILABLE_MESSAGE,
   NOT_ACTIVE_MESSAGE,
   findRunningReservation,
   pickupDecision,
+  returnDecision,
 } from "./lib/rentalLifecycle";
 import { belgradeHourStart } from "./lib/time";
-import { equipmentTypeValidator } from "./schema";
+import { validatePhotoStorage } from "./lib/uploads";
+import { equipmentTypeValidator, paymentStatusValidator } from "./schema";
 
 const ACTIVE_RENTALS_LIMIT = 20;
 const RUNNING_RESERVATIONS_SCAN_LIMIT = 20;
@@ -332,5 +335,144 @@ export const extend = mutation({
     });
 
     return { reservedEnd: args.newEnd };
+  },
+});
+
+function deduplicateStorageIds(ids: ReadonlyArray<Id<"_storage">>): Id<"_storage">[] {
+  const unique: Id<"_storage">[] = [];
+  const seen = new Set<Id<"_storage">>();
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+async function verifyReturnRequest(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  rawRentalId: string,
+  qrPayload: string,
+  now: number,
+  photoCount?: number,
+): Promise<{ rental: Doc<"rentals">; pickupPointName: string }> {
+  const rentalId = ctx.db.normalizeId("rentals", rawRentalId);
+  const rental = rentalId === null ? null : await ctx.db.get("rentals", rentalId);
+  if (rental === null || rental.userId !== userId) {
+    throw appError("NOT_FOUND", "Iznajmljivanje nije pronađeno.");
+  }
+
+  const qr = qrPayload.trim();
+  const [scannedPlace, scannedEquipment] = await Promise.all([
+    qr === ""
+      ? Promise.resolve(null)
+      : ctx.db
+          .query("pickupPoints")
+          .withIndex("by_qrCode", (q) => q.eq("qrCode", qr))
+          .first(),
+    qr === ""
+      ? Promise.resolve(null)
+      : ctx.db
+          .query("equipment")
+          .withIndex("by_qrCode", (q) => q.eq("qrCode", qr))
+          .first(),
+  ]);
+
+  const decision = returnDecision({
+    rental: { state: rental.state },
+    scannedIsPlace: scannedPlace !== null,
+    scannedKnown: scannedPlace !== null || scannedEquipment !== null,
+    ...(photoCount !== undefined ? { photoCount } : {}),
+    now,
+  });
+
+  if (!decision.ok) {
+    throw appError("CONFLICT", decision.message, { reason: decision.reason });
+  }
+
+  return {
+    rental,
+    pickupPointName: scannedPlace?.name ?? DEFAULT_PICKUP_POINT_NAME,
+  };
+}
+
+/** Issues a short-lived Convex storage upload URL for a return photo. */
+export const generatePhotoUploadUrl = mutation({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    await requireUser(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Verifies the return place QR code and working hours for an Aktivno rental without mutating state. */
+export const verifyReturnPlace = mutation({
+  args: { rentalId: v.string(), qrPayload: v.string() },
+  returns: v.object({ pickupPointName: v.string() }),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const now = Date.now();
+    const { pickupPointName } = await verifyReturnRequest(
+      ctx,
+      user._id,
+      args.rentalId,
+      args.qrPayload,
+      now,
+    );
+    return { pickupPointName };
+  },
+});
+
+/** Completes an Aktivno rental return with place QR verification and 1 to 3 uploaded photos. */
+export const completeReturn = mutation({
+  args: {
+    rentalId: v.string(),
+    qrPayload: v.string(),
+    photoIds: v.array(v.id("_storage")),
+  },
+  returns: v.union(
+    v.object({
+      status: v.literal("ok"),
+      amount: v.number(),
+      minutes: v.number(),
+      actualStart: v.number(),
+      actualEnd: v.number(),
+      pricePerHour: v.number(),
+      photoCount: v.number(),
+      paymentStatus: paymentStatusValidator,
+      releasedRestOfTerm: v.boolean(),
+      equipmentName: v.string(),
+    }),
+    v.object({
+      status: v.literal("invalid_upload"),
+      message: v.string(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const now = Date.now();
+    const photoIds = deduplicateStorageIds(args.photoIds);
+
+    const { rental } = await verifyReturnRequest(
+      ctx,
+      user._id,
+      args.rentalId,
+      args.qrPayload,
+      now,
+      photoIds.length,
+    );
+
+    for (const photoId of photoIds) {
+      const error = await validatePhotoStorage(ctx, photoId);
+      if (error !== null) {
+        return { status: "invalid_upload" as const, message: error };
+      }
+    }
+
+    const summary = await finalizeRental(ctx, rental, now, { kind: "return", photoIds });
+    return { status: "ok" as const, ...summary };
   },
 });

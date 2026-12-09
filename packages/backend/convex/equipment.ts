@@ -6,7 +6,7 @@ import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
 import { type EquipmentType, getInspectionState } from "./lib/equipmentMeta";
 import { computeInspectionDueAt } from "./lib/time";
-import { deleteStorageIfExists, validateEquipmentPhotoStorage } from "./lib/uploads";
+import { deleteStorageIfExists, validatePhotoStorage } from "./lib/uploads";
 import {
   equipmentDescriptionError,
   equipmentNameError,
@@ -167,7 +167,7 @@ async function validateEquipmentInput(
   pushIfError("inspectionPeriodDays", inspectionPeriodError(input.inspectionPeriodDays));
 
   if (input.photoId !== undefined) {
-    pushIfError("photo", await validateEquipmentPhotoStorage(ctx, input.photoId));
+    pushIfError("photo", await validatePhotoStorage(ctx, input.photoId));
   }
 
   return errors;

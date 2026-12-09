@@ -15,6 +15,7 @@ import schema from "./schema";
 const modules = import.meta.glob("./**/*.ts");
 
 const MON = { year: 2026, month: 12, day: 7 };
+const FRI = { year: 2026, month: 12, day: 11 };
 const at = (h: number, m = 0, d = MON) => slotToMs(d, h, m);
 
 const PLACE_QR = "bumerang:place:etf-lab-1";
@@ -616,6 +617,366 @@ describe("rentals extension", () => {
     ).toBeNull();
     await expectAppError(asIvana.mutation(api.rentals.extend, { rentalId: id, newEnd: at(13) }), {
       code: "NOT_FOUND",
+    });
+  });
+});
+
+describe("rentals return", () => {
+  test("verifyReturnPlace accepts the place code in working hours and writes nothing", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, markoId, canonId, insertRental, getRental } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9, 40),
+      pricePerHour: 300,
+    });
+
+    vi.setSystemTime(at(12, 50));
+    expect(
+      await asMarko.mutation(api.rentals.verifyReturnPlace, { rentalId: id, qrPayload: PLACE_QR }),
+    ).toEqual({ pickupPointName: "Mesto za preuzimanje i vraćanje — ETF Lab 1" });
+    await expectAppError(
+      asMarko.mutation(api.rentals.verifyReturnPlace, { rentalId: id, qrPayload: CANON_QR }),
+      {
+        code: "CONFLICT",
+        reason: "wrong_place",
+        message: "Skeniraj kod mesta za preuzimanje i vraćanje.",
+      },
+    );
+    await expectAppError(
+      asMarko.mutation(api.rentals.verifyReturnPlace, {
+        rentalId: id,
+        qrPayload: "bumerang:place:nepostoji",
+      }),
+      { reason: "unknown_code", message: "QR kod nije prepoznat." },
+    );
+    vi.setSystemTime(at(20));
+    await expectAppError(
+      asMarko.mutation(api.rentals.verifyReturnPlace, { rentalId: id, qrPayload: PLACE_QR }),
+      {
+        reason: "place_closed",
+        message: "Mesto je zatvoreno. Vraćanje je moguće od sutra u 08:00.",
+      },
+    );
+    expect((await getRental(id)).state).toBe("active");
+  });
+
+  test("completeReturn ends in Završeno with the final amount, photos and one notification", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const {
+      asAdmin,
+      asMarko,
+      markoId,
+      canonId,
+      insertRental,
+      getRental,
+      notificationsOf,
+      storeBlob,
+    } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9, 40),
+      pricePerHour: 300,
+    });
+    const [p1, p2] = [await storeBlob(), await storeBlob()];
+
+    vi.setSystemTime(at(12, 50));
+    expect(
+      await asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: [p1, p2],
+      }),
+    ).toEqual({
+      status: "ok",
+      amount: 950,
+      minutes: 190,
+      actualStart: at(9, 40),
+      actualEnd: at(12, 50),
+      pricePerHour: 300,
+      photoCount: 2,
+      paymentStatus: "unpaid",
+      releasedRestOfTerm: true,
+      equipmentName: "Canon EOS R6 Mark II",
+    });
+    const row = await getRental(id);
+    expect(row).toMatchObject({
+      state: "completed",
+      actualEnd: at(12, 50),
+      amount: 950,
+      returnPhotoIds: [p1, p2],
+      paymentStatus: "unpaid",
+    });
+    expect(row.paymentMethod).toBeUndefined();
+    expect((await notificationsOf(markoId)).filter((n) => n.type === "rental_completed")).toEqual([
+      expect.objectContaining({
+        rentalId: id,
+        title: "Iznajmljivanje je završeno",
+        body: "Canon EOS R6 Mark II · 09:40–12:50 · 3 h 10 min. Iznos: 950 din.",
+      }),
+    ]);
+    const page = await asMarko.query(api.notifications.list, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    expect(page.page.map((n) => n.target)).toEqual([{ kind: "history" }]);
+    const w12 = await asAdmin.query(api.adminRentals.getDetail, {
+      rentalId: id,
+      todayStartMs: belgradeDayStart(at(12)),
+    });
+    expect(w12?.returnPhotoUrls).toHaveLength(2);
+    expect(w12?.rental).toMatchObject({
+      state: "completed",
+      actualEnd: at(12, 50),
+      finalAmount: 950,
+    });
+  });
+
+  test("a 0 din rental is paid at once", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, markoId, canonId, insertRental, getRental, notificationsOf, storeBlob } =
+      await setupFixture();
+    const free = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9),
+      pricePerHour: 0,
+    });
+    const photo = await storeBlob();
+
+    vi.setSystemTime(at(10));
+    expect(
+      await asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: free,
+        qrPayload: PLACE_QR,
+        photoIds: [photo],
+      }),
+    ).toMatchObject({ status: "ok", amount: 0, paymentStatus: "paid" });
+    expect(await getRental(free)).toMatchObject({
+      paymentStatus: "paid",
+      paymentMethod: "none",
+      paidAt: at(10),
+    });
+    expect((await notificationsOf(markoId)).at(-1)?.body).toMatch(
+      /Iznos: 0 din, nemaš šta da platiš\.$/,
+    );
+  });
+
+  test("photo count and closing time are checked at confirmation; the rental stays Aktivno", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, asIvana, markoId, canonId, sonyId, insertRental, getRental, storeBlob } =
+      await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9, 40),
+      pricePerHour: 300,
+    });
+    const fri = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(9, 0, FRI),
+      reservedEnd: at(13, 0, FRI),
+      actualStart: at(9, 0, FRI),
+      pricePerHour: 450,
+    });
+    const friEarly = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(14, 0, FRI),
+      reservedEnd: at(18, 0, FRI),
+      actualStart: at(14, 0, FRI),
+      pricePerHour: 450,
+    });
+    const four = await Promise.all([1, 2, 3, 4].map(() => storeBlob()));
+
+    vi.setSystemTime(at(12, 50));
+    await expectAppError(
+      asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: [],
+      }),
+      {
+        code: "CONFLICT",
+        reason: "photos_required",
+        message: "Fotografija je obavezna.",
+      },
+    );
+    await expectAppError(
+      asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: four,
+      }),
+      {
+        reason: "too_many_photos",
+        message: "Možeš da priložiš najviše 3 fotografije.",
+      },
+    );
+    await expectAppError(
+      asIvana.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: [four[0]],
+      }),
+      { code: "NOT_FOUND" },
+    );
+
+    vi.setSystemTime(at(19, 59, FRI) + 59_000);
+    expect(
+      (
+        await asMarko.mutation(api.rentals.completeReturn, {
+          rentalId: friEarly,
+          qrPayload: PLACE_QR,
+          photoIds: [four[0]],
+        })
+      ).status,
+    ).toBe("ok");
+
+    vi.setSystemTime(at(20, 0, FRI));
+    await expectAppError(
+      asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: fri,
+        qrPayload: PLACE_QR,
+        photoIds: [four[0]],
+      }),
+      {
+        reason: "place_closed",
+        message: "Mesto je zatvoreno. Vraćanje je moguće od ponedeljka u 08:00.",
+      },
+    );
+    expect((await getRental(id)).state).toBe("active");
+    expect((await getRental(fri)).state).toBe("active");
+  });
+
+  test("an invalid upload is deleted and returned without finishing the rental", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { t, asMarko, markoId, canonId, insertRental, getRental, storeBlob } =
+      await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9, 40),
+      pricePerHour: 300,
+    });
+    const bad = await storeBlob("text/plain");
+    const big = await storeBlob("image/jpeg", 5 * 1024 * 1024 + 1);
+
+    vi.setSystemTime(at(12, 50));
+    expect(
+      await asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: [bad],
+      }),
+    ).toEqual({
+      status: "invalid_upload",
+      message: "Fotografija mora biti JPG ili PNG, najviše 5 MB.",
+    });
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", bad))).toBeNull();
+    expect(
+      (
+        await asMarko.mutation(api.rentals.completeReturn, {
+          rentalId: id,
+          qrPayload: PLACE_QR,
+          photoIds: [big],
+        })
+      ).status,
+    ).toBe("invalid_upload");
+    expect((await getRental(id)).state).toBe("active");
+  });
+
+  test("the same photo sent twice counts once", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, markoId, canonId, insertRental, getRental, storeBlob } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: canonId,
+      state: "active",
+      reservedStart: at(9),
+      reservedEnd: at(13),
+      actualStart: at(9, 40),
+      pricePerHour: 300,
+    });
+    const p1 = await storeBlob();
+
+    vi.setSystemTime(at(12, 50));
+    expect(
+      await asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: id,
+        qrPayload: PLACE_QR,
+        photoIds: [p1, p1],
+      }),
+    ).toMatchObject({ photoCount: 1 });
+    expect((await getRental(id)).returnPhotoIds).toEqual([p1]);
+  });
+
+  test("an early return frees the unit for the next open pickup window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(7));
+    const { asMarko, markoId, ivanaId, sonyId, insertRental, getRental, notificationsOf, storeBlob } =
+      await setupFixture();
+    const mine = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      pricePerHour: 450,
+    });
+    const ivanaRes = await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: at(12),
+      reservedEnd: at(14),
+      pricePerHour: 450,
+    });
+    const photo = await storeBlob();
+
+    vi.setSystemTime(at(11, 20));
+    expect(
+      await asMarko.mutation(api.rentals.completeReturn, {
+        rentalId: mine,
+        qrPayload: PLACE_QR,
+        photoIds: [photo],
+      }),
+    ).toMatchObject({ status: "ok", releasedRestOfTerm: true });
+    expect((await notificationsOf(ivanaId)).map((n) => n.type)).toEqual(["pickup_available"]);
+    expect((await getRental(ivanaRes)).pickupNotifiedAt).toBe(at(11, 20));
+  });
+
+  test("generatePhotoUploadUrl is for users only", async () => {
+    const { asAdmin, asMarko } = await setupFixture();
+    expect(typeof (await asMarko.mutation(api.rentals.generatePhotoUploadUrl, {}))).toBe("string");
+    await expectAppError(asAdmin.mutation(api.rentals.generatePhotoUploadUrl, {}), {
+      code: "FORBIDDEN",
     });
   });
 });

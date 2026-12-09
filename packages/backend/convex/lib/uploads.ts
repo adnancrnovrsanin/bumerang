@@ -1,6 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { equipmentPhotoFileError } from "./validation";
+import { photoFileError } from "./validation";
 
 /** Deletes a stored file from `_storage` if its metadata row still exists. */
 export async function deleteStorageIfExists(
@@ -14,10 +14,10 @@ export async function deleteStorageIfExists(
 }
 
 /**
- * Validates an uploaded equipment photo in `_storage` (JPG/PNG, <= 5 MB).
+ * Validates an uploaded photo in `_storage` (JPG/PNG, <= 5 MB).
  * Deletes the stored blob on MIME/size failure and returns a Serbian error message.
  */
-export async function validateEquipmentPhotoStorage(
+export async function validatePhotoStorage(
   ctx: MutationCtx,
   storageId: Id<"_storage">,
 ): Promise<string | null> {
@@ -26,7 +26,7 @@ export async function validateEquipmentPhotoStorage(
     return "Fotografija nije pronađena. Pošalji je ponovo.";
   }
 
-  const error = equipmentPhotoFileError({
+  const error = photoFileError({
     type: metadata.contentType,
     size: metadata.size,
   });

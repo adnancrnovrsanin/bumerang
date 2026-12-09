@@ -18,6 +18,7 @@ import {
   equipmentTypeError,
   inspectionPeriodError,
   parseIntegerInput,
+  photoFileError,
   userEmailError,
 } from "./validation";
 
@@ -126,5 +127,18 @@ describe("equipmentMeta & errors", () => {
     });
     expect(extractAppError({ data: { code: "UNKNOWN", message: "x" } })).toBeNull();
     expect(extractAppError(new Error("plain"))).toBeNull();
+  });
+});
+
+describe("photoFileError", () => {
+  test("JPG or PNG up to 5 MB, the equipment wording unchanged", () => {
+    expect(photoFileError({ type: "image/jpeg", size: 5 * 1024 * 1024 })).toBeNull();
+    expect(photoFileError({ type: "image/jpeg", size: 5 * 1024 * 1024 + 1 })).toBe(
+      "Fotografija mora biti JPG ili PNG, najviše 5 MB.",
+    );
+    expect(photoFileError({ type: "image/heic", size: 1000 })).toBe(
+      "Fotografija mora biti JPG ili PNG, najviše 5 MB.",
+    );
+    expect(equipmentPhotoFileError(null)).toBe("Dodaj fotografiju opreme.");
   });
 });

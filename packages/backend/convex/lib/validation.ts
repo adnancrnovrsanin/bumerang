@@ -160,13 +160,8 @@ export function inspectionPeriodError(days: number): string | null {
   return null;
 }
 
-/** Constraint 12: equipment photo is required (JPG/PNG, max 5 MB). */
-export function equipmentPhotoFileError(
-  file: { type?: string | null; size: number } | null,
-): string | null {
-  if (file === null) {
-    return "Dodaj fotografiju opreme.";
-  }
+/** Validates that a photo file is JPG or PNG and within the 5 MB limit. */
+export function photoFileError(file: { type?: string | null; size: number }): string | null {
   const mime = (file.type ?? "").toLowerCase();
   if (
     !EQUIPMENT_PHOTO_MIME_SET.has(mime) ||
@@ -177,6 +172,16 @@ export function equipmentPhotoFileError(
     return "Fotografija mora biti JPG ili PNG, najviše 5 MB.";
   }
   return null;
+}
+
+/** Constraint 12: equipment photo is required (JPG/PNG, max 5 MB). */
+export function equipmentPhotoFileError(
+  file: { type?: string | null; size: number } | null,
+): string | null {
+  if (file === null) {
+    return "Dodaj fotografiju opreme.";
+  }
+  return photoFileError(file);
 }
 
 /** Builds normalized lowercase search text for user lookup indexes. */
