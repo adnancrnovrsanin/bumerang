@@ -17,3 +17,4 @@ Convex queries never call `Date.now()`; clients compute `todayStartMs` (Belgrade
 - Queries that evaluate passed hours, overdue active rentals, or Belgrade availability slots (`catalog.list`, `catalog.getDetail`, `reservations.*`) also require `currentHourStartMs: number` computed via `belgradeHourStart` in `lib/time.ts`, keeping query caching deterministic while rolling over cleanly on each Belgrade hour boundary.
 - Pure modules under `packages/backend/convex/lib/` must stay ES2017-compatible (for example, `BigInt(...)` instead of `98n` literals) so `@bumerang/admin` typechecks them without changing its compiler target.
 - Queries stay time-free, so the mobile app reads server time through the user mutation `clock.now` (which writes nothing), keeps an offset, and computes duration, `Trenutni iznos`, and prekoračenje locally.
+- `lib/equipmentStatus.ts` (`changeEquipmentStatus`) is a Convex helper next to `finalizeRental`, not a pure module.

@@ -103,8 +103,12 @@ Stanje aktivnog iznajmljivanja koje je prešlo svoj rezervisani kraj; za korisni
 _Izbegavati_: Kazneni period, blokada
 
 **Ugrožena rezervacija**:
-Rezervacija iste opreme kojoj iznajmljivanje u prekoračenju može da ugrozi termin.
+Rezervacija iste opreme u stanju Rezervisano koja počinje posle rezervisanog kraja iznajmljivanja u prekoračenju, a pre kraja sledećeg radnog dana; njen korisnik dobija upozorenje da prethodnik kasni.
 _Izbegavati_: Rizična rezervacija, blokirana rezervacija
+
+**Zatvaranje iznajmljivanja**:
+Administratorov završetak aktivnog iznajmljivanja u prekoračenju, sa obaveznom napomenom koju vidi i korisnik i izborom statusa opreme; obračun ide do trenutka zatvaranja, a stanje postaje Zatvoreno, bez fotografija.
+_Izbegavati_: Prinudno vraćanje, storniranje, zatvaranje rezervacije
 
 **Status plaćanja**:
 Oznaka izmirenja završenog ili zatvorenog iznajmljivanja: Neplaćeno ili Plaćeno; ne menja stanje iznajmljivanja.

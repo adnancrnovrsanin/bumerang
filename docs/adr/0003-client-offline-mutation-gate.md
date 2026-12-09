@@ -14,3 +14,4 @@ Every client mutation in `@bumerang/admin` (`apps/admin/lib/connection-gate.ts`)
 - Forms preserve user input on `OfflineMutationError` and surface the exact Serbian message in an alert banner.
 - `notifications.markRead` (`apps/mobile/src/features/notifications/use-mark-notification-read.ts`) is the sole raw `useMutation`: Convex queues it offline on purpose (it only marks a notification read, never changes rental state), and the hook applies an optimistic read state.
 - S5 mutations (`rentals.pickup`, `verifyReturnPlace`, `completeReturn`, `extend`, `reportProblem`, `generatePhotoUploadUrl`, `clock.now`) use `useGuardedMutation`; photo upload checks `isClientConnected` before each file and treats a network failure as offline, so a return is never half-recorded.
+- S6 `adminRentalClose.close` uses `useGuardedMutation`; on `OfflineMutationError` the W15 modal keeps the note and the chosen status.

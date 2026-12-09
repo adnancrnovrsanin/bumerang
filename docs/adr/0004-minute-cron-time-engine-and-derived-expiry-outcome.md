@@ -17,3 +17,5 @@ When a reservation reaches its reserved end without pickup, the choice between I
 - Notifications can arrive up to one minute late when no mutation triggers `reevaluateEquipment`.
 - convex-test does not run crons, so tests call `runTick` with a fake `now`; the cron wrapper itself stays trivial.
 - Every new time-driven feature (S5 end reminder, S6 overdue, S8 payment reminder) adds a step to `runTick` with its own index range and stamp, never a scheduled job.
+- Step 4 stamps `overdueSince = reservedEnd` and sends the first `overdue` notice at any time of day. Step 5 runs Monday to Friday 08:00–20:00. It sends one `overdue` reminder per 30-minute step counted from `reservedEnd`, without catching up missed steps, and calls `reevaluateEquipment` for every overdue unit, so reservations entering the endangered horizon are warned.
+- `reevaluateEquipment` decides every per-unit notice through the pure `equipmentNoticesDue`: `pickup_available`, `predecessor_late` and `predecessor_returned`, with its merged "Preuzimanje je moguće." variant. `completeReturn` and `adminRentalClose.close` reach it through `finalizeRental`.
