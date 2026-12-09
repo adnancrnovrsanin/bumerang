@@ -8,6 +8,8 @@ const FACULTY_EMAIL_DOMAINS = ["etf.bg.ac.rs", "student.etf.bg.ac.rs"];
 
 export const EQUIPMENT_NAME_MAX = 120;
 export const EQUIPMENT_DESCRIPTION_MAX = 1000;
+export const PROBLEM_DESCRIPTION_MIN = 10;
+export const PROBLEM_DESCRIPTION_MAX = 300;
 export const INSPECTION_PERIOD_MIN = 7;
 export const INSPECTION_PERIOD_MAX = 365;
 export const EQUIPMENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
@@ -126,6 +128,22 @@ export function equipmentDescriptionError(description: string): string | null {
   }
   if ([...trimmed].length > EQUIPMENT_DESCRIPTION_MAX) {
     return `Opis ima najviše ${EQUIPMENT_DESCRIPTION_MAX} znakova.`;
+  }
+  return null;
+}
+
+/** Constraint 11 & 12: problem report description is trimmed and between 10 and 300 code points. */
+export function problemDescriptionError(description: string): string | null {
+  const trimmed = description.trim();
+  if (trimmed === "") {
+    return "Unesi opis problema.";
+  }
+  const length = [...trimmed].length;
+  if (length < PROBLEM_DESCRIPTION_MIN) {
+    return `Opis ima najmanje ${PROBLEM_DESCRIPTION_MIN} znakova.`;
+  }
+  if (length > PROBLEM_DESCRIPTION_MAX) {
+    return `Opis ima najviše ${PROBLEM_DESCRIPTION_MAX} znakova.`;
   }
   return null;
 }

@@ -980,3 +980,157 @@ describe("rentals return", () => {
     });
   });
 });
+
+describe("rentals.reportProblem", () => {
+  test("files a Nova report on the rental without touching the equipment status", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(11));
+    const { t, asAdmin, asMarko, markoId, sonyId, insertRental, storeBlob } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      pricePerHour: 450,
+    });
+
+    const photoId = await storeBlob();
+    expect(
+      (
+        await asMarko.mutation(api.rentals.reportProblem, {
+          rentalId: id,
+          description: "  Objektiv se zaglavio pri zumiranju.  ",
+          photoId,
+        })
+      ).status,
+    ).toBe("ok");
+    const reports = await t.run((ctx) =>
+      ctx.db
+        .query("problemReports")
+        .withIndex("by_rental", (q) => q.eq("rentalId", id))
+        .collect(),
+    );
+    expect(reports).toEqual([
+      expect.objectContaining({
+        userId: markoId,
+        equipmentId: sonyId,
+        rentalId: id,
+        description: "Objektiv se zaglavio pri zumiranju.",
+        photoId,
+        status: "new",
+      }),
+    ]);
+    expect(reports[0].previousRentalId).toBeUndefined();
+    expect((await t.run((ctx) => ctx.db.get("equipment", sonyId)))?.status).toBe("available");
+    const today = belgradeDayStart(at(11));
+    expect(
+      (await asAdmin.query(api.adminRentals.getDetail, { rentalId: id, todayStartMs: today }))
+        ?.problemReports,
+    ).toEqual([
+      expect.objectContaining({
+        description: "Objektiv se zaglavio pri zumiranju.",
+        status: "new",
+      }),
+    ]);
+    expect((await asAdmin.query(api.dashboard.counters, { todayStartMs: today })).newReports).toBe(
+      1,
+    );
+  });
+
+  test("rejects a short or long description, a non-Aktivno rental and someone else's rental", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(11));
+    const { t, asMarko, asIvana, markoId, sonyId, insertRental, storeBlob } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      pricePerHour: 450,
+    });
+    const reservedId = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: at(14),
+      reservedEnd: at(15),
+      pricePerHour: 450,
+    });
+
+    const photoId = await storeBlob();
+    await expectAppError(
+      asMarko.mutation(api.rentals.reportProblem, {
+        rentalId: id,
+        description: "a".repeat(9),
+        photoId,
+      }),
+      {
+        code: "CONFLICT",
+        field: "description",
+        reason: "invalid_description",
+        message: "Opis ima najmanje 10 znakova.",
+      },
+    );
+    await expectAppError(
+      asMarko.mutation(api.rentals.reportProblem, {
+        rentalId: id,
+        description: "a".repeat(301),
+        photoId,
+      }),
+      { field: "description", message: "Opis ima najviše 300 znakova." },
+    );
+    await expectAppError(
+      asMarko.mutation(api.rentals.reportProblem, {
+        rentalId: reservedId,
+        description: "Ne radi zum objektiva.",
+        photoId,
+      }),
+      {
+        code: "CONFLICT",
+        reason: "not_active",
+        message: "Ovo iznajmljivanje više nije aktivno.",
+      },
+    );
+    await expectAppError(
+      asIvana.mutation(api.rentals.reportProblem, {
+        rentalId: id,
+        description: "Ne radi zum objektiva.",
+        photoId,
+      }),
+      { code: "NOT_FOUND" },
+    );
+    expect(await t.run((ctx) => ctx.db.query("problemReports").take(10))).toEqual([]);
+  });
+
+  test("an invalid photo is deleted and returned", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at(11));
+    const { t, asMarko, markoId, sonyId, insertRental, storeBlob } = await setupFixture();
+    const id = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: at(10),
+      reservedEnd: at(12),
+      actualStart: at(10),
+      pricePerHour: 450,
+    });
+
+    const bad = await storeBlob("text/plain");
+    expect(
+      await asMarko.mutation(api.rentals.reportProblem, {
+        rentalId: id,
+        description: "Ne radi zum objektiva.",
+        photoId: bad,
+      }),
+    ).toEqual({
+      status: "invalid_upload",
+      message: "Fotografija mora biti JPG ili PNG, najviše 5 MB.",
+    });
+    expect(await t.run((ctx) => ctx.db.system.get("_storage", bad))).toBeNull();
+  });
+});

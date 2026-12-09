@@ -19,6 +19,7 @@ import {
   inspectionPeriodError,
   parseIntegerInput,
   photoFileError,
+  problemDescriptionError,
   userEmailError,
 } from "./validation";
 
@@ -140,5 +141,15 @@ describe("photoFileError", () => {
       "Fotografija mora biti JPG ili PNG, najviše 5 MB.",
     );
     expect(equipmentPhotoFileError(null)).toBe("Dodaj fotografiju opreme.");
+  });
+});
+
+describe("problemDescriptionError", () => {
+  test("trims and enforces 10 to 300 characters", () => {
+    expect(problemDescriptionError("   ")).toBe("Unesi opis problema.");
+    expect(problemDescriptionError("a".repeat(9))).toBe("Opis ima najmanje 10 znakova.");
+    expect(problemDescriptionError(`  ${"a".repeat(10)}  `)).toBeNull();
+    expect(problemDescriptionError("ž".repeat(300))).toBeNull();
+    expect(problemDescriptionError("a".repeat(301))).toBe("Opis ima najviše 300 znakova.");
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "./lib/rentalLifecycle";
 import { belgradeHourStart } from "./lib/time";
 import { validatePhotoStorage } from "./lib/uploads";
+import { problemDescriptionError } from "./lib/validation";
 import { equipmentTypeValidator, paymentStatusValidator } from "./schema";
 
 const ACTIVE_RENTALS_LIMIT = 20;
@@ -474,5 +475,60 @@ export const completeReturn = mutation({
 
     const summary = await finalizeRental(ctx, rental, now, { kind: "return", photoIds });
     return { status: "ok" as const, ...summary };
+  },
+});
+
+/** Files a Nova problem report from one of the signed-in user's Aktivno rentals without changing equipment status. */
+export const reportProblem = mutation({
+  args: {
+    rentalId: v.string(),
+    description: v.string(),
+    photoId: v.id("_storage"),
+  },
+  returns: v.union(
+    v.object({
+      status: v.literal("ok"),
+      reportId: v.id("problemReports"),
+    }),
+    v.object({
+      status: v.literal("invalid_upload"),
+      message: v.string(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const rentalId = ctx.db.normalizeId("rentals", args.rentalId);
+    const rental = rentalId === null ? null : await ctx.db.get("rentals", rentalId);
+    if (rental === null || rental.userId !== user._id) {
+      throw appError("NOT_FOUND", "Iznajmljivanje nije pronađeno.");
+    }
+    if (rental.state !== "active") {
+      throw appError("CONFLICT", NOT_ACTIVE_MESSAGE, { reason: "not_active" });
+    }
+
+    const descriptionError = problemDescriptionError(args.description);
+    if (descriptionError !== null) {
+      throw appError("CONFLICT", descriptionError, {
+        field: "description",
+        reason: "invalid_description",
+      });
+    }
+
+    const photoError = await validatePhotoStorage(ctx, args.photoId);
+    if (photoError !== null) {
+      return { status: "invalid_upload" as const, message: photoError };
+    }
+
+    const reportId = await ctx.db.insert("problemReports", {
+      userId: user._id,
+      equipmentId: rental.equipmentId,
+      rentalId: rental._id,
+      description: args.description.trim(),
+      photoId: args.photoId,
+      status: "new",
+    });
+
+    return { status: "ok" as const, reportId };
   },
 });
