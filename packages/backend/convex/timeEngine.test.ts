@@ -3,13 +3,19 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import type { Id } from "./_generated/dataModel";
 import { formatReferenceNumber } from "./lib/reference";
-import { slotToMs } from "./lib/time";
+import { type BelgradeDate, slotToMs } from "./lib/time";
 import schema from "./schema";
 import { runTick } from "./timeEngine";
 
 const modules = import.meta.glob("./**/*.ts");
 const MON = { year: 2026, month: 12, day: 7 };
+const TUE = { year: 2026, month: 12, day: 8 };
+const FRI = { year: 2026, month: 12, day: 11 };
+const SAT = { year: 2026, month: 12, day: 12 };
+const NEXT_MON = { year: 2026, month: 12, day: 14 };
+const NEXT_TUE = { year: 2026, month: 12, day: 15 };
 const at = (h: number, m = 0) => slotToMs(MON, h, m);
+const atD = (d: BelgradeDate, h: number, m = 0) => slotToMs(d, h, m);
 
 async function setup() {
   const t = convexTest(schema, modules);
@@ -377,4 +383,67 @@ test("reminds again an hour before the new end after an extension", async () => 
   expect((await allNotifications()).filter((n) => n.type === "end_reminder").at(-1)?.body).toContain(
     "vraćaš do 13:00",
   );
+});
+
+test("step 4 stamps the reserved end, notifies once and warns the endangered reservation in the same tick", async () => {
+  const { t, markoId, ivanaId, sonyId, insertRental, tickAt, getRental, allNotifications } = await setup();
+  const ivana = await insertRental({ userId: ivanaId, equipmentId: sonyId, state: "active", reservedStart: at(8), reservedEnd: at(10), actualStart: at(8) });
+  const marko = await insertRental({ userId: markoId, equipmentId: sonyId, state: "reserved", reservedStart: atD(TUE, 9), reservedEnd: atD(TUE, 11) });
+
+  expect(await tickAt(at(10, 1))).toMatchObject({ overdueStamped: 1, lateWarned: 1, overdueReminders: 0 });
+  expect(await getRental(ivana)).toMatchObject({ overdueSince: at(10), lastOverdueReminderAt: at(10, 1) });
+  expect((await getRental(marko)).lateWarnedAt).toBe(at(10, 1));
+  const first = (await allNotifications()).filter((n) => n.type === "overdue");
+  expect(first).toHaveLength(1);
+  expect(first[0]).toMatchObject({
+    userId: ivanaId,
+    title: "Rezervisani kraj je prošao",
+    body: "Sony Alpha A7 IV je trebalo da vratiš do 10:00. Obračun teče dok ne vratiš opremu, a do tada nema novih rezervacija ni produženja.",
+  });
+  // The read dashboard.counters makes for W1.
+  const counted = await t.run((ctx) => ctx.db.query("rentals")
+    .withIndex("by_state_and_overdueSince", (q) => q.eq("state", "active").gt("overdueSince", 0)).take(10));
+  expect(counted.map((r) => r._id)).toEqual([ivana]);
+
+  const before = (await allNotifications()).length;
+  expect(await tickAt(at(10, 2))).toMatchObject({ overdueStamped: 0, lateWarned: 0, overdueReminders: 0 });
+  expect(await allNotifications()).toHaveLength(before);
+});
+
+test("a reserved end at 20:00 on Friday says when return is possible again", async () => {
+  const { ivanaId, sonyId, insertRental, tickAt, allNotifications } = await setup();
+  await insertRental({ userId: ivanaId, equipmentId: sonyId, state: "active", reservedStart: atD(FRI, 18), reservedEnd: atD(FRI, 20), actualStart: atD(FRI, 18) });
+  await tickAt(atD(FRI, 20));
+  expect((await allNotifications()).find((n) => n.type === "overdue")?.body).toBe(
+    "Sony Alpha A7 IV je trebalo da vratiš do 20:00. Obračun teče dok ne vratiš opremu, a do tada nema novih rezervacija ni produženja. Vraćanje je moguće od ponedeljka u 08:00.");
+});
+
+test("reminders every 30 minutes of working time, one on Monday at 08:00, none after the return", async () => {
+  const { t, ivanaId, sonyId, insertRental, tickAt, allNotifications } = await setup();
+  const id = await insertRental({ userId: ivanaId, equipmentId: sonyId, state: "active", reservedStart: atD(FRI, 17), reservedEnd: atD(FRI, 19), actualStart: atD(FRI, 17) });
+  const reminders = async () => (await allNotifications()).filter((n) => n.type === "overdue" && n.title === "Kasniš sa vraćanjem");
+  await tickAt(atD(FRI, 19));
+  expect((await tickAt(atD(FRI, 19, 29))).overdueReminders).toBe(0);
+  expect((await tickAt(atD(FRI, 19, 30))).overdueReminders).toBe(1);
+  expect((await reminders())[0].body).toBe(
+    "Sony Alpha A7 IV · kasniš 30 min. Trenutni iznos: 1.250 din. Vrati opremu na mesto za preuzimanje i vraćanje.");
+  for (const now of [atD(FRI, 19, 59), atD(FRI, 20, 30), atD(SAT, 10), atD(NEXT_MON, 7, 59)]) {
+    expect((await tickAt(now)).overdueReminders).toBe(0);
+  }
+  expect((await tickAt(atD(NEXT_MON, 8))).overdueReminders).toBe(1);
+  expect((await reminders())[1].body).toBe(
+    "Sony Alpha A7 IV · kasniš 61 h. Trenutni iznos: 31.500 din. Vrati opremu na mesto za preuzimanje i vraćanje.");
+  expect((await tickAt(atD(NEXT_MON, 8, 1))).overdueReminders).toBe(0);
+  await t.run((ctx) => ctx.db.patch("rentals", id, { state: "completed", actualEnd: atD(NEXT_MON, 8, 10) }));
+  expect((await tickAt(atD(NEXT_MON, 8, 30))).overdueReminders).toBe(0);
+});
+
+test("a reservation entering the horizon on Monday at 08:00 is warned in that tick", async () => {
+  const { markoId, ivanaId, sonyId, insertRental, tickAt, getRental } = await setup();
+  await insertRental({ userId: ivanaId, equipmentId: sonyId, state: "active", reservedStart: atD(FRI, 17), reservedEnd: atD(FRI, 19), actualStart: atD(FRI, 17) });
+  const tue = await insertRental({ userId: markoId, equipmentId: sonyId, state: "reserved", reservedStart: atD(NEXT_TUE, 10), reservedEnd: atD(NEXT_TUE, 12) });
+  expect((await tickAt(atD(FRI, 19))).lateWarned).toBe(0);
+  expect((await tickAt(atD(SAT, 10))).lateWarned).toBe(0);
+  expect((await tickAt(atD(NEXT_MON, 8))).lateWarned).toBe(1);
+  expect((await getRental(tue)).lateWarnedAt).toBe(atD(NEXT_MON, 8));
 });

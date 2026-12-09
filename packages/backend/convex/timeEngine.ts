@@ -4,12 +4,14 @@ import { type MutationCtx, internalMutation } from "./_generated/server";
 import { evaluateExtension } from "./lib/extensionInputs";
 import { notify } from "./lib/notify";
 import { endReminderDue } from "./lib/rentalLifecycle";
-import { equipmentNoticesDue, expiryOutcome } from "./lib/rentalTimeline";
-import { belgradeDayStart, endOfNextWorkingDay } from "./lib/time";
+import { calculateRentalAmount, startedMinutes } from "./lib/pricing";
+import { equipmentNoticesDue, expiryOutcome, overdueNoticeDue } from "./lib/rentalTimeline";
+import { belgradeDayStart, endOfNextWorkingDay, isWorkingHours } from "./lib/time";
 
 const HOUR_MS = 3_600_000;
 const EXPIRY_BATCH = 100;
 const REMINDER_BATCH = 100;
+const OVERDUE_BATCH = 100;
 const WINDOW_BATCH = 200;
 const FALLBACK_EQUIPMENT_NAME = "Oprema";
 
@@ -131,6 +133,8 @@ export async function runTick(
   lateWarned: number;
   returnedNotified: number;
   endReminders: number;
+  overdueStamped: number;
+  overdueReminders: number;
 }> {
   let expired = 0;
   let cancelledNotReturned = 0;
@@ -138,6 +142,8 @@ export async function runTick(
   let lateWarned = 0;
   let returnedNotified = 0;
   let endReminders = 0;
+  let overdueStamped = 0;
+  let overdueReminders = 0;
 
   const ended = await ctx.db
     .query("rentals")
@@ -262,7 +268,97 @@ export async function runTick(
     endReminders += 1;
   }
 
-  return { expired, cancelledNotReturned, pickupNotified, lateWarned, returnedNotified, endReminders };
+  const overdueNow = await ctx.db
+    .query("rentals")
+    .withIndex("by_state_and_reservedEnd", (q) =>
+      q.eq("state", "active").lte("reservedEnd", now),
+    )
+    .order("desc")
+    .take(OVERDUE_BATCH);
+
+  for (const row of overdueNow) {
+    const rental = await ctx.db.get("rentals", row._id);
+    if (rental === null || overdueNoticeDue(rental, now) !== "first") continue;
+
+    await ctx.db.patch("rentals", rental._id, {
+      overdueSince: rental.reservedEnd,
+      lastOverdueReminderAt: now,
+    });
+    const equipment = await ctx.db.get("equipment", rental.equipmentId);
+    await notify(ctx, {
+      userId: rental.userId,
+      type: "overdue",
+      rentalId: rental._id,
+      params: {
+        equipmentName: equipment?.name ?? FALLBACK_EQUIPMENT_NAME,
+        reservedStart: rental.reservedStart,
+        reservedEnd: rental.reservedEnd,
+        nowMs: now,
+        overdueKind: "first",
+      },
+    });
+    overdueStamped += 1;
+    const counts = await reevaluateEquipment(ctx, rental.equipmentId, now);
+    pickupNotified += counts.pickupNotified;
+    lateWarned += counts.lateWarned;
+    returnedNotified += counts.returnedNotified;
+  }
+
+  if (isWorkingHours(now)) {
+    const overdueRows = await ctx.db
+      .query("rentals")
+      .withIndex("by_state_and_overdueSince", (q) =>
+        q.eq("state", "active").gt("overdueSince", 0),
+      )
+      .take(OVERDUE_BATCH);
+    const overdueEquipmentIds = new Set<Id<"equipment">>();
+
+    for (const row of overdueRows) {
+      overdueEquipmentIds.add(row.equipmentId);
+      const rental = await ctx.db.get("rentals", row._id);
+      if (rental === null || rental.overdueSince === undefined) continue;
+      if (overdueNoticeDue(rental, now) !== "reminder") continue;
+
+      const equipment = await ctx.db.get("equipment", rental.equipmentId);
+      await notify(ctx, {
+        userId: rental.userId,
+        type: "overdue",
+        rentalId: rental._id,
+        params: {
+          equipmentName: equipment?.name ?? FALLBACK_EQUIPMENT_NAME,
+          reservedStart: rental.reservedStart,
+          reservedEnd: rental.reservedEnd,
+          nowMs: now,
+          overdueKind: "reminder",
+          overdueMinutes: startedMinutes(rental.overdueSince, now),
+          currentAmount: calculateRentalAmount(
+            rental.pricePerHour,
+            rental.actualStart ?? rental.reservedStart,
+            now,
+          ).amount,
+        },
+      });
+      await ctx.db.patch("rentals", rental._id, { lastOverdueReminderAt: now });
+      overdueReminders += 1;
+    }
+    for (const equipmentId of overdueEquipmentIds) {
+      const counts = await reevaluateEquipment(ctx, equipmentId, now);
+      pickupNotified += counts.pickupNotified;
+      lateWarned += counts.lateWarned;
+      returnedNotified += counts.returnedNotified;
+    }
+  }
+
+  return {
+    expired,
+    cancelledNotReturned,
+    pickupNotified,
+    endReminders,
+    overdueStamped,
+    overdueReminders,
+    lateWarned,
+    returnedNotified,
+  };
 }
 
 export const tick = internalMutation({
@@ -274,6 +370,8 @@ export const tick = internalMutation({
     lateWarned: v.number(),
     returnedNotified: v.number(),
     endReminders: v.number(),
+    overdueStamped: v.number(),
+    overdueReminders: v.number(),
   }),
   handler: (ctx) => runTick(ctx, Date.now()),
 });

@@ -109,6 +109,8 @@ test("shiftRental moves an Aktivno rental relative to now and clears its reminde
       reservedEnd: slotToMs(MON, 10),
       actualStart: slotToMs(MON, 8),
       endReminderSentAt: slotToMs(MON, 9),
+      overdueSince: slotToMs(MON, 10),
+      lastOverdueReminderAt: slotToMs(MON, 10),
       pricePerHour: 500,
       number: 9102,
       referenceNumber: formatReferenceNumber(2026, 9102),
@@ -128,5 +130,7 @@ test("shiftRental moves an Aktivno rental relative to now and clears its reminde
   const row = await t.run((ctx) => ctx.db.get("rentals", result.rentalId));
   expect(row).toMatchObject({ state: "active", actualStart: slotToMs(MON, 8, 50) });
   expect(row?.endReminderSentAt).toBeUndefined();
+  expect(row?.overdueSince).toBeUndefined();
+  expect(row?.lastOverdueReminderAt).toBeUndefined();
   expect((await t.run((ctx) => runTick(ctx, slotToMs(MON, 10)))).endReminders).toBe(1);
 });

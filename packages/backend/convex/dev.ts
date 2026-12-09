@@ -53,6 +53,8 @@ export const shiftRental = internalMutation({
         reservedEnd,
         actualStart: reservedStart,
         endReminderSentAt: undefined,
+        overdueSince: undefined,
+        lastOverdueReminderAt: undefined,
       });
       return { rentalId: rental._id, reservedStart, reservedEnd, pickupNotified: 0 };
     }
