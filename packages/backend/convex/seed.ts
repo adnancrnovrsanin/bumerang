@@ -39,8 +39,12 @@ import {
   cancelReasonValidator,
   equipmentStatusValidator,
   equipmentTypeValidator,
+  inspectionOutcomeValidator,
   paymentMethodValidator,
   paymentStatusValidator,
+  problemReportDecisionValidator,
+  problemReportSourceValidator,
+  problemReportStatusValidator,
   rentalStateValidator,
   roleValidator,
 } from "./schema";
@@ -722,7 +726,103 @@ export const seedNotificationItem = internalMutation({
   },
 });
 
-/** Idempotently seeds dev users, pickup point, 12 equipment items, and 10 rental scenarios. */
+/** Seeds one inspection row for an equipment item unless a matching outcome and note already exists. */
+export const seedInspectionItem = internalMutation({
+  args: {
+    equipmentId: v.id("equipment"),
+    outcome: inspectionOutcomeValidator,
+    note: v.optional(v.string()),
+    adminId: v.id("users"),
+  },
+  returns: v.object({ created: v.boolean() }),
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("inspections")
+      .withIndex("by_equipment", (q) => q.eq("equipmentId", args.equipmentId))
+      .take(50);
+    if (existing.some((row) => row.outcome === args.outcome && row.note === args.note)) {
+      return { created: false };
+    }
+    await ctx.db.insert("inspections", {
+      equipmentId: args.equipmentId,
+      outcome: args.outcome,
+      ...(args.note !== undefined ? { note: args.note } : {}),
+      adminId: args.adminId,
+    });
+    return { created: true };
+  },
+});
+
+/** Idempotently inserts a seeded problem report by rental reference and description. */
+export const seedProblemReportItem = internalMutation({
+  args: {
+    userId: v.id("users"),
+    equipmentId: v.id("equipment"),
+    rentalReferenceNumber: v.string(),
+    previousRentalReferenceNumber: v.optional(v.string()),
+    description: v.string(),
+    photoId: v.id("_storage"),
+    source: problemReportSourceValidator,
+    status: problemReportStatusValidator,
+    decision: v.optional(problemReportDecisionValidator),
+    processedBy: v.optional(v.id("users")),
+    processedAt: v.optional(v.number()),
+  },
+  returns: v.object({ created: v.boolean() }),
+  handler: async (ctx, args) => {
+    const rental = await ctx.db
+      .query("rentals")
+      .withIndex("by_referenceNumber", (q) => q.eq("referenceNumber", args.rentalReferenceNumber))
+      .unique();
+    if (rental === null) {
+      await deleteStorageIfExists(ctx, args.photoId);
+      throw new Error(`Seed problem report rental not found: ${args.rentalReferenceNumber}`);
+    }
+
+    const existing = await ctx.db
+      .query("problemReports")
+      .withIndex("by_rental", (q) => q.eq("rentalId", rental._id))
+      .take(50);
+    if (existing.some((row) => row.description === args.description)) {
+      await deleteStorageIfExists(ctx, args.photoId);
+      return { created: false };
+    }
+
+    let previousRentalId: Id<"rentals"> | undefined;
+    if (args.previousRentalReferenceNumber !== undefined) {
+      const previousRental = await ctx.db
+        .query("rentals")
+        .withIndex("by_referenceNumber", (q) =>
+          q.eq("referenceNumber", args.previousRentalReferenceNumber!),
+        )
+        .unique();
+      if (previousRental === null) {
+        await deleteStorageIfExists(ctx, args.photoId);
+        throw new Error(
+          `Seed previous rental not found: ${args.previousRentalReferenceNumber}`,
+        );
+      }
+      previousRentalId = previousRental._id;
+    }
+
+    await ctx.db.insert("problemReports", {
+      userId: args.userId,
+      equipmentId: args.equipmentId,
+      rentalId: rental._id,
+      ...(previousRentalId !== undefined ? { previousRentalId } : {}),
+      description: args.description,
+      photoId: args.photoId,
+      source: args.source,
+      status: args.status,
+      ...(args.decision !== undefined ? { decision: args.decision } : {}),
+      ...(args.processedBy !== undefined ? { processedBy: args.processedBy } : {}),
+      ...(args.processedAt !== undefined ? { processedAt: args.processedAt } : {}),
+    });
+    return { created: true };
+  },
+});
+
+/** Idempotently seeds dev users, pickup point, 12 equipment items, 10 rental scenarios, and S7 lifecycle fixtures. */
 export const seedDev = internalAction({
   args: { reset: v.optional(v.boolean()) },
   returns: v.object({
@@ -732,6 +832,8 @@ export const seedDev = internalAction({
     pickupPointCreated: v.boolean(),
     rentalsCreated: v.number(),
     notificationsCreated: v.number(),
+    inspectionsCreated: v.number(),
+    problemReportsCreated: v.number(),
   }),
   handler: async (ctx, args) => {
     if (args.reset) {
@@ -1073,6 +1175,69 @@ export const seedDev = internalAction({
       { referenceNumber: formatReferenceNumber(2026, 9010) },
     );
 
+    const canonInspectionResult: { created: boolean } = await ctx.runMutation(
+      internal.seed.seedInspectionItem,
+      {
+        equipmentId: canon.equipmentId,
+        outcome: "ok",
+        note: "Oprema je na mestu, ispravna, baterije i SD kartice su u torbi.",
+        adminId: adminResult.userId,
+      },
+    );
+
+    const reportPhotoBytesCamera = seedEquipmentPngBytes("camera");
+    const reportPhotoBytesTripod = seedEquipmentPngBytes("tripod");
+    const reportScenarios = [
+      {
+        userId: markoId,
+        equipmentId: sony.equipmentId,
+        rentalReferenceNumber: formatReferenceNumber(2026, 9001),
+        previousRentalReferenceNumber: formatReferenceNumber(2026, 9007),
+        description:
+          "Poklopac baterije se klima i objektiv ima tragove prašine pre preuzimanja.",
+        photoBytes: reportPhotoBytesCamera,
+        source: "reservation" as const,
+        status: "new" as const,
+      },
+      {
+        userId: jelenaId,
+        equipmentId: canon.equipmentId,
+        rentalReferenceNumber: formatReferenceNumber(2026, 9003),
+        description: "Druga baterija se ispraznila posle dvadeset minuta snimanja.",
+        photoBytes: reportPhotoBytesCamera,
+        source: "completed" as const,
+        status: "new" as const,
+      },
+      {
+        userId: jelenaId,
+        equipmentId: manfrotto.equipmentId,
+        rentalReferenceNumber: formatReferenceNumber(2026, 9006),
+        description: "Mala ogrebotina na nozi stativa, ne utiče na stabilnost pri radu.",
+        photoBytes: reportPhotoBytesTripod,
+        source: "completed" as const,
+        status: "processed" as const,
+        decision: "no_action" as const,
+        processedBy: adminResult.userId,
+        processedAt: slotToMs(oldUnpaidDate, 14, 0),
+      },
+    ];
+
+    let problemReportsCreated = 0;
+    for (const report of reportScenarios) {
+      const { photoBytes, ...reportArgs } = report;
+      const photoId = await ctx.storage.store(new Blob([photoBytes], { type: "image/png" }));
+      const res: { created: boolean } = await ctx.runMutation(
+        internal.seed.seedProblemReportItem,
+        {
+          ...reportArgs,
+          photoId,
+        },
+      );
+      if (res.created) {
+        problemReportsCreated++;
+      }
+    }
+
     return {
       adminCreated: adminResult.created,
       usersCreated,
@@ -1080,6 +1245,8 @@ export const seedDev = internalAction({
       pickupPointCreated: pickupResult.created,
       rentalsCreated,
       notificationsCreated: notificationResult.created ? 1 : 0,
+      inspectionsCreated: canonInspectionResult.created ? 1 : 0,
+      problemReportsCreated,
     };
   },
 });

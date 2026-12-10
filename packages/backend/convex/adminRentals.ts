@@ -577,35 +577,49 @@ export const getDetail = query({
 
     const isActive = rental.state === "active";
 
-    const [user, equipment, returnPhotoUrlList, reportDocs, closedByUser, candidates] =
-      await Promise.all([
-        ctx.db.get("users", rental.userId),
-        ctx.db.get("equipment", rental.equipmentId),
-        Promise.all(
-          (rental.returnPhotoIds ?? []).map((photoId) => ctx.storage.getUrl(photoId)),
-        ),
-        ctx.db
-          .query("problemReports")
-          .withIndex("by_rental", (q) => q.eq("rentalId", id))
-          .order("desc")
-          .take(DETAIL_REPORTS_LIMIT),
-        rental.closedBy !== undefined
-          ? ctx.db.get("users", rental.closedBy)
-          : Promise.resolve(null),
-        isActive
-          ? ctx.db
-              .query("rentals")
-              .withIndex("by_equipment_and_state", (q) =>
-                q.eq("equipmentId", rental.equipmentId).eq("state", "reserved"),
-              )
-              .take(DETAIL_ENDANGERED_LIMIT)
-          : Promise.resolve([] as Doc<"rentals">[]),
-      ]);
+    const [
+      user,
+      equipment,
+      returnPhotoUrlList,
+      reportDocs,
+      previousReportDocs,
+      closedByUser,
+      candidates,
+    ] = await Promise.all([
+      ctx.db.get("users", rental.userId),
+      ctx.db.get("equipment", rental.equipmentId),
+      Promise.all(
+        (rental.returnPhotoIds ?? []).map((photoId) => ctx.storage.getUrl(photoId)),
+      ),
+      ctx.db
+        .query("problemReports")
+        .withIndex("by_rental", (q) => q.eq("rentalId", id))
+        .order("desc")
+        .take(DETAIL_REPORTS_LIMIT),
+      ctx.db
+        .query("problemReports")
+        .withIndex("by_previousRental", (q) => q.eq("previousRentalId", id))
+        .order("desc")
+        .take(DETAIL_REPORTS_LIMIT),
+      rental.closedBy !== undefined
+        ? ctx.db.get("users", rental.closedBy)
+        : Promise.resolve(null),
+      isActive
+        ? ctx.db
+            .query("rentals")
+            .withIndex("by_equipment_and_state", (q) =>
+              q.eq("equipmentId", rental.equipmentId).eq("state", "reserved"),
+            )
+            .take(DETAIL_ENDANGERED_LIMIT)
+        : Promise.resolve([] as Doc<"rentals">[]),
+    ]);
 
     const equipmentPhotoUrl =
       equipment === null ? null : await ctx.storage.getUrl(equipment.photoId);
 
-    const reports = dedupeById(reportDocs);
+    const reports = dedupeById([...reportDocs, ...previousReportDocs])
+      .sort((a, b) => b._creationTime - a._creationTime)
+      .slice(0, DETAIL_REPORTS_LIMIT);
     const endangeredReservations = isActive
       ? findEndangeredReservations(rental, dedupeById(candidates), args.todayStartMs)
       : [];

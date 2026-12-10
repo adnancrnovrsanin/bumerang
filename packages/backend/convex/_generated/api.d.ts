@@ -48,6 +48,7 @@ import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_validation from "../lib/validation.js";
 import type * as notifications from "../notifications.js";
 import type * as pickupPoints from "../pickupPoints.js";
+import type * as problemReports from "../problemReports.js";
 import type * as rentals from "../rentals.js";
 import type * as reservations from "../reservations.js";
 import type * as seed from "../seed.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "lib/validation": typeof lib_validation;
   notifications: typeof notifications;
   pickupPoints: typeof pickupPoints;
+  problemReports: typeof problemReports;
   rentals: typeof rentals;
   reservations: typeof reservations;
   seed: typeof seed;

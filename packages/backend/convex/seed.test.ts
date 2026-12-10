@@ -51,6 +51,8 @@ describe("seed.seedDev", () => {
       pickupPointCreated: true,
       rentalsCreated: 10,
       notificationsCreated: 1,
+      inspectionsCreated: 1,
+      problemReportsCreated: 3,
     });
 
     // Seeded admin signs in and inspects seeded data
@@ -83,6 +85,7 @@ describe("seed.seedDev", () => {
     });
     expect(await asAdmin.query(api.dashboard.counters, { todayStartMs: today })).toMatchObject({
       inspectionsDue: 2,
+      newReports: 2,
       overdueRentals: 1,
     });
 
@@ -205,6 +208,46 @@ describe("seed.seedDev", () => {
       expect(p.historyCount).toBeGreaterThanOrEqual(1);
     }
 
+    // S7 seeded inspection and problem reports
+    const s7Check = await t.run(async (ctx) => {
+      const items = await ctx.db.query("equipment").collect();
+      const canon = items.find((e) => e.name === "Canon EOS R6 Mark II")!;
+      const sony = items.find((e) => e.name === "Sony Alpha A7 IV")!;
+      const manfrotto = items.find((e) => e.name === "Manfrotto 055XPRO3")!;
+      const canonInspections = await ctx.db
+        .query("inspections")
+        .withIndex("by_equipment", (q) => q.eq("equipmentId", canon._id))
+        .collect();
+      const reports = await ctx.db.query("problemReports").collect();
+      return { canon, sony, manfrotto, canonInspections, reports };
+    });
+    expect(s7Check.canonInspections).toHaveLength(1);
+    expect(s7Check.canonInspections[0]).toMatchObject({
+      outcome: "ok",
+      note: "Oprema je na mestu, ispravna, baterije i SD kartice su u torbi.",
+    });
+    expect(s7Check.reports).toHaveLength(3);
+    const r9001 = seededRentals.find((r) => r.number === 9001)!;
+    const r9003 = seededRentals.find((r) => r.number === 9003)!;
+    const r9006 = seededRentals.find((r) => r.number === 9006)!;
+    expect(s7Check.reports.find((r) => r.equipmentId === s7Check.sony._id)).toMatchObject({
+      rentalId: r9001._id,
+      previousRentalId: returnedPaid._id,
+      source: "reservation",
+      status: "new",
+    });
+    expect(s7Check.reports.find((r) => r.equipmentId === s7Check.canon._id)).toMatchObject({
+      rentalId: r9003._id,
+      source: "completed",
+      status: "new",
+    });
+    expect(s7Check.reports.find((r) => r.equipmentId === s7Check.manfrotto._id)).toMatchObject({
+      rentalId: r9006._id,
+      source: "completed",
+      status: "processed",
+      decision: "no_action",
+    });
+
     // Second run is idempotent with zero duplicates
     const second = await t.action(internal.seed.seedDev, {});
     expect(second).toEqual({
@@ -214,6 +257,8 @@ describe("seed.seedDev", () => {
       pickupPointCreated: false,
       rentalsCreated: 0,
       notificationsCreated: 0,
+      inspectionsCreated: 0,
+      problemReportsCreated: 0,
     });
 
     // Reset mode rebuilds cleanly
@@ -221,6 +266,8 @@ describe("seed.seedDev", () => {
     expect(resetRun.equipmentCreated).toBe(12);
     expect(resetRun.pickupPointCreated).toBe(true);
     expect(resetRun.rentalsCreated).toBe(10);
+    expect(resetRun.inspectionsCreated).toBe(1);
+    expect(resetRun.problemReportsCreated).toBe(3);
   });
 
   test("restores existing admin password and leaves zero orphaned _storage blobs on idempotent or reset runs", async () => {
@@ -264,16 +311,16 @@ describe("seed.seedDev", () => {
       }
       return { storageCount: files.length, nonAvailableHistoryCounts };
     });
-    expect(storageAfterIdempotent.storageCount).toBe(14);
+    expect(storageAfterIdempotent.storageCount).toBe(17);
     expect(storageAfterIdempotent.nonAvailableHistoryCounts).toEqual([2, 2, 2]);
 
-    // Reset cleans up old _storage blobs before reseeding 14 new ones
+    // Reset cleans up old _storage blobs before reseeding 17 new ones
     await t.action(internal.seed.seedDev, { reset: true });
     const storageAfterReset = await t.run(async (ctx) => {
       const files = await ctx.db.system.query("_storage").collect();
       return files.length;
     });
-    expect(storageAfterReset).toBe(14);
+    expect(storageAfterReset).toBe(17);
   });
 
   test("seeded 9004/9005 tick to Otkazano with not_returned", async () => {

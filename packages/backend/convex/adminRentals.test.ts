@@ -380,3 +380,18 @@ test("getDetail carries lateWarnedAt on endangered reservations", async () => {
   await t.run((ctx) => ctx.db.patch("rentals", rentalIds[9005], { lateWarnedAt: TODAY + 3_600_000 }));
   expect((await read())?.endangeredReservations.find((r) => r._id === rentalIds[9005])?.lateWarnedAt).toBe(TODAY + 3_600_000);
 });
+
+test("getDetail includes reports linked via previousRentalId without duplicates", async () => {
+  const { asAdmin, rentalIds } = await setupSeed();
+  const detail = await asAdmin.query(api.adminRentals.getDetail, {
+    rentalId: rentalIds[9007],
+    todayStartMs: TODAY,
+  });
+  expect(detail?.problemReports).toHaveLength(1);
+  expect(detail?.problemReports[0]).toMatchObject({
+    description: "Poklopac baterije se klima i objektiv ima tragove prašine pre preuzimanja.",
+    status: "new",
+    reporterName: "Marko Petrović",
+  });
+  expect(detail?.problemReports[0].photoUrl).toContain("https://");
+});
