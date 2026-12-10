@@ -62,7 +62,7 @@ function ProblemReportsListContent() {
         <Table.ScrollContainer>
           <Table.Content
             aria-label="Prijave problema"
-            className="min-w-[540px] sm:min-w-[740px]"
+            className="min-w-[480px] lg:min-w-full"
             onRowAction={(key) => {
               router.push(`/prijave/${String(key)}`);
             }}
@@ -82,7 +82,7 @@ function ProblemReportsListContent() {
                   <Table.Cell className="whitespace-nowrap">
                     <ProblemReportStatusChip status={row.status} />
                   </Table.Cell>
-                  <Table.Cell className="whitespace-nowrap">
+                  <Table.Cell>
                     <NextLink
                       href={`/prijave/${row._id}`}
                       className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
@@ -90,16 +90,16 @@ function ProblemReportsListContent() {
                       {row.equipmentName}
                     </NextLink>
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell className="max-w-[16rem]">
                     {/* inspect-ignore truncate-without-full-value: Plan truncates to 2 lines in the queue; clicking any row opens /prijave/[id], which displays the full description. */}
-                    <span className="line-clamp-2 max-w-md text-sm text-foreground">
+                    <span className="line-clamp-2 text-sm text-foreground">
                       {row.description}
                     </span>
                   </Table.Cell>
                   <Table.Cell className="hidden sm:table-cell whitespace-nowrap">
                     {row.reporterName}
                   </Table.Cell>
-                  <Table.Cell className="hidden lg:table-cell whitespace-nowrap text-muted">
+                  <Table.Cell className="hidden lg:table-cell max-w-[11rem] text-sm text-muted">
                     {PROBLEM_REPORT_SOURCE_LABELS[row.source]}
                   </Table.Cell>
                   <Table.Cell className="hidden md:table-cell whitespace-nowrap">
