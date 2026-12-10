@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, mutation, query } from "./_generated/server";
 import { requireUser } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
+import { reportSubmitDecision } from "./lib/equipmentLifecycle";
 import { evaluateExtension } from "./lib/extensionInputs";
 import { finalizeRental } from "./lib/finalizeRental";
 import { notify } from "./lib/notify";
@@ -15,7 +16,6 @@ import {
 } from "./lib/rentalLifecycle";
 import { belgradeHourStart } from "./lib/time";
 import { validatePhotoStorage } from "./lib/uploads";
-import { problemDescriptionError } from "./lib/validation";
 import { equipmentTypeValidator, paymentStatusValidator } from "./schema";
 
 const ACTIVE_RENTALS_LIMIT = 20;
@@ -478,7 +478,7 @@ export const completeReturn = mutation({
   },
 });
 
-/** Files a Nova problem report from one of the signed-in user's Aktivno rentals without changing equipment status. */
+/** Files a Nova problem report from one of the signed-in user's rentals without changing equipment status. */
 export const reportProblem = mutation({
   args: {
     rentalId: v.string(),
@@ -497,21 +497,23 @@ export const reportProblem = mutation({
   ),
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    const now = Date.now();
 
     const rentalId = ctx.db.normalizeId("rentals", args.rentalId);
     const rental = rentalId === null ? null : await ctx.db.get("rentals", rentalId);
     if (rental === null || rental.userId !== user._id) {
       throw appError("NOT_FOUND", "Iznajmljivanje nije pronađeno.");
     }
-    if (rental.state !== "active") {
-      throw appError("CONFLICT", NOT_ACTIVE_MESSAGE, { reason: "not_active" });
-    }
 
-    const descriptionError = problemDescriptionError(args.description);
-    if (descriptionError !== null) {
-      throw appError("CONFLICT", descriptionError, {
-        field: "description",
-        reason: "invalid_description",
+    const decision = reportSubmitDecision({
+      rental,
+      description: args.description,
+      now,
+    });
+    if (!decision.ok) {
+      throw appError("CONFLICT", decision.message, {
+        reason: decision.reason,
+        ...(decision.field !== undefined ? { field: decision.field } : {}),
       });
     }
 
@@ -520,12 +522,35 @@ export const reportProblem = mutation({
       return { status: "invalid_upload" as const, message: photoError };
     }
 
+    let previousRentalId: Id<"rentals"> | undefined;
+    if (decision.linkPreviousRental) {
+      const [active, completed, closed] = await Promise.all(
+        (["active", "completed", "closed"] as const).map((state) =>
+          ctx.db
+            .query("rentals")
+            .withIndex("by_equipment_and_state", (q) =>
+              q.eq("equipmentId", rental.equipmentId).eq("state", state),
+            )
+            .order("desc")
+            .take(50),
+        ),
+      );
+      const candidates = [...active, ...completed, ...closed]
+        .filter((row) => row._id !== rental._id && row.actualStart !== undefined)
+        .sort(
+          (a, b) => (b.actualStart ?? 0) - (a.actualStart ?? 0) || b._creationTime - a._creationTime,
+        );
+      previousRentalId = candidates[0]?._id;
+    }
+
     const reportId = await ctx.db.insert("problemReports", {
       userId: user._id,
       equipmentId: rental.equipmentId,
       rentalId: rental._id,
-      description: args.description.trim(),
+      ...(previousRentalId !== undefined ? { previousRentalId } : {}),
+      description: decision.description,
       photoId: args.photoId,
+      source: decision.source,
       status: "new",
     });
 

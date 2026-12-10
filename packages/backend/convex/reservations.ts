@@ -30,7 +30,12 @@ import {
   pickupWindowStart,
   slotToMs,
 } from "./lib/time";
-import { equipmentTypeValidator, paymentStatusValidator } from "./schema";
+import {
+  cancelReasonValidator,
+  equipmentTypeValidator,
+  paymentMethodValidator,
+  paymentStatusValidator,
+} from "./schema";
 import { reevaluateEquipment } from "./timeEngine";
 
 const USER_ACTIVE_RENTALS_LIMIT = 50;
@@ -975,6 +980,7 @@ const historyItemValidator = v.object({
   actualEnd: v.optional(v.number()),
   amount: v.optional(v.number()),
   paymentStatus: v.optional(paymentStatusValidator),
+  cancelReason: v.optional(cancelReasonValidator),
 });
 
 /**
@@ -1026,7 +1032,16 @@ export const listHistory = query({
         reservedStart: rental.reservedStart,
         reservedEnd: rental.reservedEnd,
       };
-      if (state === "cancelled" || state === "expired") return [base];
+      if (state === "cancelled" || state === "expired") {
+        return [
+          {
+            ...base,
+            ...(state === "cancelled" && rental.cancelReason !== undefined
+              ? { cancelReason: rental.cancelReason }
+              : {}),
+          },
+        ];
+      }
       return [
         {
           ...base,
@@ -1037,5 +1052,83 @@ export const listHistory = query({
         },
       ];
     });
+  },
+});
+
+const historyDetailValidator = v.object({
+  rentalId: v.id("rentals"),
+  number: v.number(),
+  equipmentId: v.id("equipment"),
+  equipmentName: v.string(),
+  equipmentType: equipmentTypeValidator,
+  equipmentPhotoUrl: v.union(v.string(), v.null()),
+  state: v.union(v.literal("completed"), v.literal("closed")),
+  reservedStart: v.number(),
+  reservedEnd: v.number(),
+  actualStart: v.number(),
+  actualEnd: v.number(),
+  pricePerHour: v.number(),
+  amount: v.number(),
+  referenceNumber: v.string(),
+  paymentStatus: paymentStatusValidator,
+  paymentMethod: v.optional(paymentMethodValidator),
+  paidAt: v.optional(v.number()),
+  returnPhotoUrls: v.array(v.string()),
+  closeNote: v.optional(v.string()),
+  closedByName: v.union(v.string(), v.null()),
+});
+
+/** M14: full detail of one of the signed-in user's finished rentals, or null. */
+export const getHistoryDetail = query({
+  args: { rentalId: v.string() },
+  returns: v.union(v.null(), historyDetailValidator),
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const rentalId = ctx.db.normalizeId("rentals", args.rentalId);
+    const rental = rentalId === null ? null : await ctx.db.get("rentals", rentalId);
+    if (rental === null || rental.userId !== user._id) return null;
+    if (rental.state !== "completed" && rental.state !== "closed") return null;
+
+    const equipment = await ctx.db.get("equipment", rental.equipmentId);
+    if (
+      equipment === null ||
+      rental.actualStart === undefined ||
+      rental.actualEnd === undefined ||
+      rental.amount === undefined ||
+      rental.paymentStatus === undefined
+    ) {
+      return null;
+    }
+
+    const [equipmentPhotoUrl, returnPhotoUrls, closedBy] = await Promise.all([
+      ctx.storage.getUrl(equipment.photoId),
+      Promise.all((rental.returnPhotoIds ?? []).map((id) => ctx.storage.getUrl(id))),
+      rental.closedBy !== undefined ? ctx.db.get("users", rental.closedBy) : Promise.resolve(null),
+    ]);
+
+    return {
+      rentalId: rental._id,
+      number: rental.number,
+      equipmentId: rental.equipmentId,
+      equipmentName: equipment.name,
+      equipmentType: equipment.type,
+      equipmentPhotoUrl,
+      state: rental.state,
+      reservedStart: rental.reservedStart,
+      reservedEnd: rental.reservedEnd,
+      actualStart: rental.actualStart,
+      actualEnd: rental.actualEnd,
+      pricePerHour: rental.pricePerHour,
+      amount: rental.amount,
+      referenceNumber: rental.referenceNumber,
+      paymentStatus: rental.paymentStatus,
+      ...(rental.paymentMethod !== undefined ? { paymentMethod: rental.paymentMethod } : {}),
+      ...(rental.paidAt !== undefined ? { paidAt: rental.paidAt } : {}),
+      returnPhotoUrls: returnPhotoUrls.filter((url): url is string => url !== null),
+      ...(rental.closeNote !== undefined ? { closeNote: rental.closeNote } : {}),
+      closedByName:
+        closedBy !== null ? `${closedBy.firstName} ${closedBy.lastName}` : null,
+    };
   },
 });

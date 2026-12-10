@@ -247,7 +247,12 @@ async function insertRental(
     amount?: number;
     overdueSince?: number;
     paymentStatus?: "unpaid" | "paid";
+    paymentMethod?: "card" | "invoice" | "none";
+    paidAt?: number;
     cancelReason?: "user" | "equipment_withdrawn" | "not_returned";
+    returnPhotoIds?: Id<"_storage">[];
+    closeNote?: string;
+    closedBy?: Id<"users">;
   },
 ) {
   const number = ++syntheticRentalSeq;
@@ -1405,5 +1410,167 @@ describe("reservations.listHistory", () => {
     expect(history[1]).not.toHaveProperty("actualStart");
     expect(await asJelena.query(api.reservations.listHistory, {})).toEqual([]);
     await expectAppCode(t.query(api.reservations.listHistory, {}), "UNAUTHENTICATED");
+  });
+});
+
+describe("S7 reservations.listHistory cancelReason and reservations.getHistoryDetail", () => {
+  test("listHistory includes cancelReason on cancelled items", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 10, 0));
+    const { t, asMarko, markoId, sonyId } = await setupFixture();
+
+    await insertRental(t, {
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "cancelled",
+      cancelReason: "equipment_withdrawn",
+      reservedStart: slotToMs(MON, 9, 0),
+      reservedEnd: slotToMs(MON, 10, 0),
+      pricePerHour: 450,
+    });
+    await insertRental(t, {
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "expired",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 9, 0),
+      pricePerHour: 450,
+    });
+
+    const history = await asMarko.query(api.reservations.listHistory, {});
+    expect(history).toHaveLength(2);
+    expect(history.find((h) => h.state === "cancelled")).toMatchObject({
+      cancelReason: "equipment_withdrawn",
+    });
+    expect(history.find((h) => h.state === "expired")).not.toHaveProperty("cancelReason");
+  });
+
+  test("getHistoryDetail returns completed with returnPhotoUrls and closed with closeNote + closedByName; null for other states and foreign rentals", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(slotToMs(MON, 12, 0));
+    const { t, asAdmin, asMarko, asIvana, markoId, ivanaId, sonyId, canonId } =
+      await setupFixture();
+    const adminViewer = await asAdmin.query(api.users.viewer, {});
+    if (adminViewer === null) {
+      throw new Error("admin viewer lookup failed");
+    }
+    const [photoA, photoB] = await Promise.all(
+      [0, 1].map(() =>
+        t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(64)], { type: "image/jpeg" }))),
+      ),
+    );
+
+    const paidAt = slotToMs(MON, 11, 0);
+    const completedId = await insertRental(t, {
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "completed",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 11, 0),
+      actualStart: slotToMs(MON, 8, 10),
+      actualEnd: slotToMs(MON, 10, 50),
+      pricePerHour: 450,
+      amount: 950,
+      paymentStatus: "paid",
+      paymentMethod: "card",
+      paidAt,
+      returnPhotoIds: [photoA, photoB],
+    });
+    const completedRow = await t.run((ctx) => ctx.db.get("rentals", completedId));
+    if (completedRow === null) {
+      throw new Error("missing completed rental");
+    }
+
+    const completed = await asMarko.query(api.reservations.getHistoryDetail, {
+      rentalId: completedId,
+    });
+    expect(completed).toMatchObject({
+      rentalId: completedId,
+      number: completedRow.number,
+      equipmentId: sonyId,
+      equipmentName: "Sony Alpha A7 IV",
+      equipmentType: "camera",
+      state: "completed",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 11, 0),
+      actualStart: slotToMs(MON, 8, 10),
+      actualEnd: slotToMs(MON, 10, 50),
+      pricePerHour: 450,
+      amount: 950,
+      referenceNumber: completedRow.referenceNumber,
+      paymentStatus: "paid",
+      paymentMethod: "card",
+      paidAt,
+      closedByName: null,
+    });
+    expect(completed?.equipmentPhotoUrl).toEqual(expect.any(String));
+    expect(completed?.returnPhotoUrls).toHaveLength(2);
+    expect(completed?.returnPhotoUrls.every((url) => typeof url === "string")).toBe(true);
+    expect(completed).not.toHaveProperty("closeNote");
+
+    const closedId = await insertRental(t, {
+      userId: ivanaId,
+      equipmentId: canonId,
+      state: "closed",
+      reservedStart: slotToMs(MON, 8, 0),
+      reservedEnd: slotToMs(MON, 10, 0),
+      actualStart: slotToMs(MON, 8, 0),
+      actualEnd: slotToMs(MON, 12, 0),
+      pricePerHour: 420,
+      amount: 1680,
+      paymentStatus: "unpaid",
+      closeNote: "Oprema nije vraćena.",
+      closedBy: adminViewer.id,
+    });
+
+    const closed = await asIvana.query(api.reservations.getHistoryDetail, { rentalId: closedId });
+    expect(closed).toMatchObject({
+      rentalId: closedId,
+      equipmentName: "Canon EOS R6 Mark II",
+      state: "closed",
+      closeNote: "Oprema nije vraćena.",
+      closedByName: "Ana Petrović",
+      returnPhotoUrls: [],
+    });
+    expect(closed?.equipmentPhotoUrl).toEqual(expect.any(String));
+
+    expect(
+      await asMarko.query(api.reservations.getHistoryDetail, { rentalId: closedId }),
+    ).toBeNull();
+
+    const otherStates: Array<{
+      state: "reserved" | "active" | "cancelled" | "expired";
+      actualStart?: number;
+      cancelReason?: "user" | "equipment_withdrawn" | "not_returned";
+    }> = [
+      { state: "reserved" },
+      { state: "active", actualStart: slotToMs(MON, 8, 0) },
+      { state: "cancelled", cancelReason: "user" },
+      { state: "expired" },
+    ];
+    for (const [index, item] of otherStates.entries()) {
+      const rentalId = await insertRental(t, {
+        userId: markoId,
+        equipmentId: sonyId,
+        state: item.state,
+        reservedStart: slotToMs(MON, 9, 0) - index * 60_000,
+        reservedEnd: slotToMs(MON, 10, 0) - index * 60_000,
+        pricePerHour: 450,
+        ...(item.actualStart !== undefined ? { actualStart: item.actualStart } : {}),
+        ...(item.cancelReason !== undefined ? { cancelReason: item.cancelReason } : {}),
+      });
+      expect(
+        await asMarko.query(api.reservations.getHistoryDetail, { rentalId }),
+      ).toBeNull();
+    }
+
+    expect(
+      await asMarko.query(api.reservations.getHistoryDetail, { rentalId: "bad" }),
+    ).toBeNull();
+    await expectAppCode(
+      asAdmin.query(api.reservations.getHistoryDetail, { rentalId: completedId }),
+      "FORBIDDEN",
+    );
+    await expectAppCode(t.query(api.reservations.getHistoryDetail, { rentalId: completedId }), "UNAUTHENTICATED");
   });
 });
