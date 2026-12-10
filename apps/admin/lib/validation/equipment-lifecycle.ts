@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { statusReasonError } from "@bumerang/backend/convex/lib/validation";
+import {
+  inspectionNoteError,
+  statusReasonError,
+} from "@bumerang/backend/convex/lib/validation";
 
 /** Equipment status change form schema (W9). */
 export const statusChangeSchema = z
@@ -22,3 +25,18 @@ export const statusChangeSchema = z
   });
 
 export type StatusChangeValues = z.infer<typeof statusChangeSchema>;
+
+/** Regular inspection form schema (W10): note optional for "ok", 5-200 code points for withdrawals. */
+export const inspectionSchema = z
+  .object({
+    outcome: z.enum(["ok", "maintenance", "excluded"]),
+    note: z.string(),
+  })
+  .superRefine((value, ctx) => {
+    const error = inspectionNoteError(value.outcome, value.note);
+    if (error !== null) {
+      ctx.addIssue({ code: "custom", path: ["note"], message: error });
+    }
+  });
+
+export type InspectionFormValues = z.infer<typeof inspectionSchema>;

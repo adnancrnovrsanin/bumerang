@@ -28,6 +28,7 @@ import {
   Chip,
   Skeleton,
   Table,
+  Tooltip,
 } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { EmptyState } from "@heroui-pro/react";
@@ -44,6 +45,7 @@ import {
 } from "@bumerang/backend/convex/lib/equipmentMeta";
 import { QrCodeSvg } from "@/components/equipment/qr-code-svg";
 import { StatusChangeDialog } from "@/components/equipment/status-change-dialog";
+import { InspectionDialog } from "@/components/inspections/inspection-dialog";
 import {
   BelgradeTimestamp,
   CopyableCode,
@@ -169,6 +171,16 @@ export function EquipmentDetailSkeleton() {
   );
 }
 
+function backBreadcrumbLabel(fromPath: string): string {
+  if (fromPath.startsWith("/kontrola")) {
+    return "Kontrola opreme";
+  }
+  if (fromPath.startsWith("/prijave")) {
+    return "Prijave problema";
+  }
+  return "Pregled opreme";
+}
+
 export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
   const searchParams = useSearchParams();
   const todayStartMs = useBelgradeTodayStartMs();
@@ -185,6 +197,7 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
   const [showAllInspections, setShowAllInspections] = useState(false);
   const [showAllReports, setShowAllReports] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [inspectionOpen, setInspectionOpen] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusedIdRef = useRef<string | null>(null);
@@ -206,7 +219,7 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
         <title>Oprema nije pronađena — Bumerang administracija</title>
         <Breadcrumbs>
           <Breadcrumbs.Item href={fromPath} className="no-underline">
-            Pregled opreme
+            {backBreadcrumbLabel(fromPath)}
           </Breadcrumbs.Item>
           <Breadcrumbs.Item>Oprema nije pronađena</Breadcrumbs.Item>
         </Breadcrumbs>
@@ -261,7 +274,7 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
       <title>{`${equipment.name} — ${EQUIPMENT_TYPE_LABELS[equipment.type]} — Bumerang administracija`}</title>
       <Breadcrumbs>
         <Breadcrumbs.Item href={fromPath} className="no-underline">
-          Pregled opreme
+          {backBreadcrumbLabel(fromPath)}
         </Breadcrumbs.Item>
         <Breadcrumbs.Item>{equipment.name}</Breadcrumbs.Item>
       </Breadcrumbs>
@@ -310,6 +323,29 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {equipment.status === "available" ? (
+              rentalSummary.active !== null ? (
+                <Tooltip delay={0}>
+                  {/* inspect-ignore tooltip-on-disabled: Disabled button sits inside focusable Tooltip.Trigger (role="group") per plan, so hover and focus show the explanation. */}
+                  <Tooltip.Trigger
+                    role="group"
+                    aria-label="Kontroliši — oprema je trenutno kod korisnika."
+                    className="inline-flex"
+                  >
+                    <Button variant="outline" isDisabled>
+                      Kontroliši
+                    </Button>
+                  </Tooltip.Trigger>
+                  <Tooltip.Content>
+                    <p>Oprema je trenutno kod korisnika.</p>
+                  </Tooltip.Content>
+                </Tooltip>
+              ) : (
+                <Button variant="outline" onPress={() => setInspectionOpen(true)}>
+                  Kontroliši
+                </Button>
+              )
+            ) : null}
             <Button variant="outline" onPress={() => setStatusOpen(true)}>
               Promeni status
             </Button>
@@ -964,6 +1000,12 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
         isOpen={statusOpen}
         onOpenChange={setStatusOpen}
         onChanged={() => headingRef.current?.focus({ preventScroll: true })}
+      />
+      <InspectionDialog
+        equipmentId={equipment._id}
+        isOpen={inspectionOpen}
+        onOpenChange={setInspectionOpen}
+        onRecorded={() => headingRef.current?.focus({ preventScroll: true })}
       />
     </section>
   );
