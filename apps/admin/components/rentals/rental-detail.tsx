@@ -8,19 +8,13 @@ import { useQuery } from "convex/react";
 import {
   ArrowUpRightFromSquare,
   CalendarXmark,
-  CircleCheckFill,
-  CircleExclamation,
   Picture,
   TriangleExclamation,
 } from "@gravity-ui/icons";
-import { Breadcrumbs, Button, Card, Chip, Modal, Skeleton, Table } from "@heroui/react";
+import { Breadcrumbs, Button, Card, Modal, Skeleton, Table } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { EmptyState } from "@heroui-pro/react";
 import { api } from "@bumerang/backend/convex/_generated/api";
-import {
-  PROBLEM_REPORT_STATUS_LABELS,
-  type ProblemReportStatus,
-} from "@bumerang/backend/convex/lib/equipmentMeta";
 import { formatDinars, formatDuration } from "@bumerang/backend/convex/lib/pricing";
 import { getRentalOverdueInfo } from "@bumerang/backend/convex/lib/rentalMeta";
 import {
@@ -46,6 +40,7 @@ import {
 } from "@/lib/rental-list";
 import { sanitizeReturnPath } from "@/lib/return-path";
 import { RentalCloseDialog } from "@/components/rentals/rental-close-dialog";
+import { ProblemReportStatusChip } from "@/components/reports/report-chips";
 import { formatLateWarningLabel } from "@/lib/rental-close";
 import { useBelgradeTodayStartMs } from "@/lib/today";
 
@@ -53,14 +48,6 @@ const RENTALS_PATH = "/iznajmljivanja";
 const CALENDAR_PATH = "/kalendar";
 const REPORTS_PREVIEW_LIMIT = 5;
 const MINUTE_MS = 60_000;
-
-const REPORT_STATUS_CHIP = {
-  new: { color: "warning", Icon: CircleExclamation },
-  processed: { color: "success", Icon: CircleCheckFill },
-} as const satisfies Record<
-  ProblemReportStatus,
-  { color: "warning" | "success"; Icon: typeof CircleExclamation }
->;
 
 const RETURN_PHOTOS_EMPTY_TEXT = {
   reserved: "Nema fotografija dok korisnik ne vrati opremu.",
@@ -77,6 +64,12 @@ function formatSpan(ms: number): string {
 }
 
 function backLabel(fromPath: string): string {
+  if (fromPath.startsWith("/kontrola")) {
+    return "Kontrola opreme";
+  }
+  if (fromPath.startsWith("/prijave")) {
+    return "Prijave problema";
+  }
   return fromPath.startsWith(CALENDAR_PATH) ? "Kalendar rezervacija" : "Iznajmljivanja";
 }
 
@@ -473,9 +466,7 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
                       <Table.Column>Fotografija</Table.Column>
                     </Table.Header>
                     <Table.Body>
-                      {visibleReports.map((report) => {
-                        const statusChip = REPORT_STATUS_CHIP[report.status];
-                        return (
+                      {visibleReports.map((report) => (
                           <Table.Row key={report._id} id={report._id}>
                             <Table.Cell className="whitespace-nowrap">
                               <BelgradeTimestamp
@@ -485,13 +476,15 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
                             </Table.Cell>
                             <Table.Cell className="whitespace-nowrap">{report.reporterName}</Table.Cell>
                             <Table.Cell>
-                              <Chip size="sm" color={statusChip.color} variant="soft">
-                                <statusChip.Icon className="size-3 shrink-0" aria-hidden="true" />
-                                <Chip.Label>{PROBLEM_REPORT_STATUS_LABELS[report.status]}</Chip.Label>
-                              </Chip>
+                              <ProblemReportStatusChip status={report.status} />
                             </Table.Cell>
                             <Table.Cell className="whitespace-pre-line break-words">
-                              {report.description}
+                              <NextLink
+                                href={`/prijave/${report._id}?from=${encodeURIComponent(`/iznajmljivanja/${rental._id}`)}`}
+                                className="text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                              >
+                                {report.description}
+                              </NextLink>
                             </Table.Cell>
                             <Table.Cell className="whitespace-nowrap">
                               {report.photoUrl !== null ? (
@@ -510,8 +503,7 @@ export function RentalDetailView({ rentalId }: { rentalId: string }) {
                               )}
                             </Table.Cell>
                           </Table.Row>
-                        );
-                      })}
+                      ))}
                     </Table.Body>
                   </Table.Content>
                 </Table.ScrollContainer>

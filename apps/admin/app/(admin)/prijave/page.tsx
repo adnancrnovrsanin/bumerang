@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/coming-soon-page";
+import { ProblemReportsList } from "@/components/reports/problem-reports-list";
 
+// This route sits inside the authenticated admin layout, which reads the
+// session on the server.
 export const instant = false;
 
 export const metadata: Metadata = {
@@ -8,10 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function PrijavePage() {
-  return (
-    <ComingSoonPage
-      title="Prijave problema"
-      description="Obrada pristiglih prijava problema i odluke o statusu opreme biće dostupni uskoro."
-    />
-  );
+  return <ProblemReportsList />;
 }

@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import NextLink from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "convex/react";
 import {
   Ban,
   Box,
-  CircleCheck,
   CircleCheckFill,
   CircleExclamation,
   Clock,
@@ -36,16 +35,16 @@ import { api } from "@bumerang/backend/convex/_generated/api";
 import {
   EQUIPMENT_TYPE_LABELS,
   INSPECTION_OUTCOME_LABELS,
-  PROBLEM_REPORT_DECISION_LABELS,
-  PROBLEM_REPORT_STATUS_LABELS,
   RENTAL_STATE_LABELS,
   type InspectionOutcome,
-  type ProblemReportDecision,
-  type ProblemReportStatus,
 } from "@bumerang/backend/convex/lib/equipmentMeta";
 import { QrCodeSvg } from "@/components/equipment/qr-code-svg";
 import { StatusChangeDialog } from "@/components/equipment/status-change-dialog";
 import { InspectionDialog } from "@/components/inspections/inspection-dialog";
+import {
+  ProblemReportDecisionChip,
+  ProblemReportStatusChip,
+} from "@/components/reports/report-chips";
 import {
   BelgradeTimestamp,
   CopyableCode,
@@ -67,23 +66,6 @@ const INSPECTION_OUTCOME_CHIP = {
 } as const satisfies Record<
   InspectionOutcome,
   { color: "success" | "warning" | "default"; Icon: typeof CircleCheckFill }
->;
-
-const REPORT_STATUS_CHIP = {
-  new: { color: "warning", Icon: CircleExclamation },
-  processed: { color: "success", Icon: CircleCheckFill },
-} as const satisfies Record<
-  ProblemReportStatus,
-  { color: "warning" | "success"; Icon: typeof CircleCheckFill }
->;
-
-const REPORT_DECISION_CHIP = {
-  no_action: { color: "default", Icon: CircleCheck },
-  maintenance: { color: "warning", Icon: Wrench },
-  excluded: { color: "default", Icon: Ban },
-} as const satisfies Record<
-  ProblemReportDecision,
-  { color: "default" | "warning"; Icon: typeof CircleCheck }
 >;
 
 export function EquipmentDetailSkeleton() {
@@ -182,6 +164,7 @@ function backBreadcrumbLabel(fromPath: string): string {
 }
 
 export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const todayStartMs = useBelgradeTodayStartMs();
   // inspect-ignore query-without-error-branch: Convex useQuery throws to the Next.js route error boundary at app/(admin)/oprema/[id]/error.tsx.
@@ -687,6 +670,11 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
                   <Table.Content
                     aria-labelledby="reports-heading"
                     className="min-w-[640px]"
+                    onRowAction={(key) => {
+                      router.push(
+                        `/prijave/${String(key)}?from=${encodeURIComponent(`/oprema/${equipment._id}`)}`,
+                      );
+                    }}
                   >
                     <Table.Header>
                       <Table.Column isRowHeader>Vreme</Table.Column>
@@ -697,13 +685,9 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
                     </Table.Header>
                     <Table.Body>
                       {visibleReports.map((report) => {
-                        const statusChip = REPORT_STATUS_CHIP[report.status];
-                        const decisionChip =
-                          report.decision !== undefined
-                            ? REPORT_DECISION_CHIP[report.decision]
-                            : null;
+                        const reportHref = `/prijave/${report._id}?from=${encodeURIComponent(`/oprema/${equipment._id}`)}`;
                         return (
-                          <Table.Row key={report._id} id={report._id}>
+                          <Table.Row key={report._id} id={report._id} className="cursor-pointer">
                             <Table.Cell className="whitespace-nowrap">
                               <BelgradeTimestamp
                                 ms={report._creationTime}
@@ -713,42 +697,20 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
                             <Table.Cell className="whitespace-nowrap">
                               {report.reporterName}
                             </Table.Cell>
-                            <Table.Cell>{report.description}</Table.Cell>
                             <Table.Cell>
-                              <Chip
-                                size="sm"
-                                color={statusChip.color}
-                                variant="soft"
+                              <NextLink
+                                href={reportHref}
+                                className="text-foreground underline-offset-2 hover:underline focus-visible:underline"
                               >
-                                <statusChip.Icon
-                                  className="size-3 shrink-0"
-                                  aria-hidden="true"
-                                />
-                                <Chip.Label>
-                                  {PROBLEM_REPORT_STATUS_LABELS[report.status]}
-                                </Chip.Label>
-                              </Chip>
+                                {report.description}
+                              </NextLink>
                             </Table.Cell>
                             <Table.Cell>
-                              {report.decision !== undefined &&
-                              decisionChip !== null ? (
-                                <Chip
-                                  size="sm"
-                                  color={decisionChip.color}
-                                  variant="soft"
-                                >
-                                  <decisionChip.Icon
-                                    className="size-3 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                  <Chip.Label>
-                                    {
-                                      PROBLEM_REPORT_DECISION_LABELS[
-                                        report.decision
-                                      ]
-                                    }
-                                  </Chip.Label>
-                                </Chip>
+                              <ProblemReportStatusChip status={report.status} />
+                            </Table.Cell>
+                            <Table.Cell>
+                              {report.decision !== undefined ? (
+                                <ProblemReportDecisionChip decision={report.decision} />
                               ) : (
                                 <span className="text-muted">Čeka odluku</span>
                               )}
