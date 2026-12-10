@@ -43,6 +43,7 @@ import {
   type ProblemReportStatus,
 } from "@bumerang/backend/convex/lib/equipmentMeta";
 import { QrCodeSvg } from "@/components/equipment/qr-code-svg";
+import { StatusChangeDialog } from "@/components/equipment/status-change-dialog";
 import {
   BelgradeTimestamp,
   CopyableCode,
@@ -183,6 +184,7 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
   const [showAllStatusHistory, setShowAllStatusHistory] = useState(false);
   const [showAllInspections, setShowAllInspections] = useState(false);
   const [showAllReports, setShowAllReports] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusedIdRef = useRef<string | null>(null);
@@ -308,6 +310,9 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onPress={() => setStatusOpen(true)}>
+              Promeni status
+            </Button>
             <NextLink
               href={`/oprema/${equipment._id}/qr`}
               className={buttonVariants({ variant: "outline" })}
@@ -953,6 +958,13 @@ export function EquipmentDetailView({ equipmentId }: { equipmentId: string }) {
           </Card>
         </aside>
       </div>
+
+      <StatusChangeDialog
+        equipmentId={equipment._id}
+        isOpen={statusOpen}
+        onOpenChange={setStatusOpen}
+        onChanged={() => headingRef.current?.focus({ preventScroll: true })}
+      />
     </section>
   );
 }

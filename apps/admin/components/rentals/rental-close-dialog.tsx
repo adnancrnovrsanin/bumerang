@@ -34,18 +34,11 @@ import {
   formatDuration,
 } from "@bumerang/backend/convex/lib/pricing";
 import { getRentalOverdueInfo } from "@bumerang/backend/convex/lib/rentalMeta";
-import {
-  formatBelgradeShortDay,
-  formatBelgradeTimeRange,
-} from "@bumerang/backend/convex/lib/time";
 import { STATUS_REASON_MAX } from "@bumerang/backend/convex/lib/validation";
+import { CancellationPreviewAlert } from "@/components/equipment/cancellation-preview-alert";
 import { useBelgradeNowMinuteMs } from "@/lib/clock";
 import { isOfflineError, useGuardedMutation } from "@/lib/connection-gate";
-import {
-  formatCancellationPreview,
-  formatCancelledToast,
-  willCancelReservations,
-} from "@/lib/rental-close";
+import { formatCancelledToast } from "@/lib/equipment-lifecycle";
 import {
   rentalCloseSchema,
   type RentalCloseValues,
@@ -53,7 +46,6 @@ import {
 
 const FORM_ID = "rental-close-form";
 const MINUTE_MS = 60_000;
-const PREVIEW_ITEMS_SHOWN = 5;
 
 const STATUS_OPTIONS = [
   {
@@ -190,9 +182,6 @@ export function RentalCloseDialog({
   const isSubmitDisabled =
     preview === undefined || isLocked || chosenStatus === null || isPending;
 
-  const cancelling =
-    preview != null && willCancelReservations(preview.equipment.status, chosenStatus);
-
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={handleOpenChange}>
       <Modal.Container placement="auto">
@@ -282,36 +271,11 @@ export function RentalCloseDialog({
               />
 
               {preview != null && chosenStatus !== null ? (
-                <Alert
-                  status={cancelling && preview.reservedToCancel.total > 0 ? "warning" : "default"}
-                >
-                  <Alert.Indicator />
-                  <Alert.Content>
-                    <Alert.Title>
-                      {formatCancellationPreview(
-                        cancelling ? preview.reservedToCancel.total : 0,
-                      )}
-                    </Alert.Title>
-                    {cancelling ? (
-                      <Alert.Description>
-                        <ul className="flex flex-col gap-0.5">
-                          {preview.reservedToCancel.items.map((item) => (
-                            <li key={item._id}>
-                              {item.userName} · {formatBelgradeShortDay(item.reservedStart)} ·{" "}
-                              {formatBelgradeTimeRange(item.reservedStart, item.reservedEnd)}
-                            </li>
-                          ))}
-                          {preview.reservedToCancel.total > PREVIEW_ITEMS_SHOWN ? (
-                            <li>
-                              i još{" "}
-                              {preview.reservedToCancel.total - preview.reservedToCancel.items.length}
-                            </li>
-                          ) : null}
-                        </ul>
-                      </Alert.Description>
-                    ) : null}
-                  </Alert.Content>
-                </Alert>
+                <CancellationPreviewAlert
+                  currentStatus={preview.equipment.status}
+                  targetStatus={chosenStatus}
+                  reservedToCancel={preview.reservedToCancel}
+                />
               ) : null}
 
               {preview?.rental.actualStart !== undefined ? (

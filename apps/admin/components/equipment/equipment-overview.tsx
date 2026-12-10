@@ -34,6 +34,7 @@ import {
   type EquipmentType,
   type InspectionState,
 } from "@bumerang/backend/convex/lib/equipmentMeta";
+import { StatusChangeDialog } from "@/components/equipment/status-change-dialog";
 import {
   CountBadge,
   EquipmentPhoto,
@@ -118,7 +119,10 @@ const SKELETON_COLUMNS: DataGridColumn<SkeletonRow>[] = EQUIPMENT_TABLE_COLUMNS.
   },
 }));
 
-function buildColumns(fromQuery: string): DataGridColumn<EquipmentRow>[] {
+function buildColumns(
+  fromQuery: string,
+  onOpenStatusChange: (equipmentId: Id<"equipment">) => void,
+): DataGridColumn<EquipmentRow>[] {
   return EQUIPMENT_TABLE_COLUMNS.map((col) => {
     const numericAlignClass = col.align === "end" ? "tabular-nums" : undefined;
     const sharedClassName =
@@ -210,13 +214,23 @@ function buildColumns(fromQuery: string): DataGridColumn<EquipmentRow>[] {
           headerClassName: sharedClassName,
           cellClassName: sharedClassName,
           cell: (item) => (
-            <NextLink
-              href={`/oprema/${item._id}/izmena`}
-              aria-label={`Izmeni ${item.name}`}
-              className={buttonVariants({ size: "sm", variant: "ghost" })}
-            >
-              Izmeni
-            </NextLink>
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Promeni status ${item.name}`}
+                onPress={() => onOpenStatusChange(item._id)}
+              >
+                Status
+              </Button>
+              <NextLink
+                href={`/oprema/${item._id}/izmena`}
+                aria-label={`Izmeni ${item.name}`}
+                className={buttonVariants({ size: "sm", variant: "ghost" })}
+              >
+                Izmeni
+              </NextLink>
+            </div>
           ),
         };
     }
@@ -337,6 +351,8 @@ function EquipmentTableSection({
 
   const [hasLoaded, setHasLoaded] = useState(status !== "LoadingFirstPage");
   const [previousRows, setPreviousRows] = useState<EquipmentRow[]>(EMPTY_ROWS);
+  const [statusTargetId, setStatusTargetId] = useState<Id<"equipment"> | null>(null);
+  const [isStatusOpen, setIsStatusOpen] = useState(false);
 
   if (status !== "LoadingFirstPage") {
     if (!hasLoaded) {
@@ -351,7 +367,15 @@ function EquipmentTableSection({
   const isRefetching = hasLoaded && status === "LoadingFirstPage";
   const displayedRows = isRefetching ? previousRows : results;
 
-  const columns = useMemo(() => buildColumns(fromQuery), [fromQuery]);
+  const handleOpenStatusChange = useCallback((equipmentId: Id<"equipment">) => {
+    setStatusTargetId(equipmentId);
+    setIsStatusOpen(true);
+  }, []);
+
+  const columns = useMemo(
+    () => buildColumns(fromQuery, handleOpenStatusChange),
+    [fromQuery, handleOpenStatusChange],
+  );
 
   const statusAnnouncement = useMemo(() => {
     if (isFirstLoad || isRefetching) {
@@ -470,6 +494,12 @@ function EquipmentTableSection({
           variant="primary"
         />
       )}
+
+      <StatusChangeDialog
+        equipmentId={statusTargetId}
+        isOpen={isStatusOpen}
+        onOpenChange={setIsStatusOpen}
+      />
     </div>
   );
 }
