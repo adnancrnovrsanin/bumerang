@@ -75,3 +75,50 @@ export function formatInspectionDialogSubtitle(eq: {
   const badge = formatInspectionBadgeLabel(eq.inspectionState);
   return badge !== null ? `${base} · ${badge}` : base;
 }
+
+/** Control lock & disabled state for W9 StatusChangeDialog so radios stay disabled until preview loads. */
+export function getStatusChangeDialogControlState(params: {
+  preview: { equipment: { status: EquipmentStatus } } | null | undefined;
+  chosenStatus: EquipmentStatus | null;
+  isPending: boolean;
+  submitSucceeded: boolean;
+}): {
+  lockMessage: string | null;
+  isRadioGroupDisabled: boolean;
+  isSubmitDisabled: boolean;
+} {
+  const { preview, chosenStatus, isPending, submitSucceeded } = params;
+  if (preview === null) {
+    return {
+      lockMessage: "Oprema nije pronađena.",
+      isRadioGroupDisabled: true,
+      isSubmitDisabled: true,
+    };
+  }
+  if (preview === undefined) {
+    return {
+      lockMessage: null,
+      isRadioGroupDisabled: true,
+      isSubmitDisabled: true,
+    };
+  }
+  if (isPending || submitSucceeded) {
+    return {
+      lockMessage: null,
+      isRadioGroupDisabled: isPending,
+      isSubmitDisabled: true,
+    };
+  }
+  if (chosenStatus !== null && preview.equipment.status === chosenStatus) {
+    return {
+      lockMessage: "Status opreme je u međuvremenu promenjen.",
+      isRadioGroupDisabled: false,
+      isSubmitDisabled: true,
+    };
+  }
+  return {
+    lockMessage: null,
+    isRadioGroupDisabled: false,
+    isSubmitDisabled: chosenStatus === null,
+  };
+}

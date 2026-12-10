@@ -68,11 +68,11 @@ function ProblemReportsListContent() {
             }}
           >
             <Table.Header>
-              <Table.Column>Status</Table.Column>
+              <Table.Column>Stanje</Table.Column>
               <Table.Column isRowHeader>Oprema</Table.Column>
               <Table.Column>Opis</Table.Column>
               <Table.Column className="hidden sm:table-cell">Korisnik</Table.Column>
-              <Table.Column className="hidden lg:table-cell">Izvor</Table.Column>
+              <Table.Column className="hidden lg:table-cell">Podneta iz</Table.Column>
               <Table.Column className="hidden md:table-cell">Vreme</Table.Column>
               <Table.Column>Odluka</Table.Column>
             </Table.Header>

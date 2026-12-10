@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "convex/react";
 import {
-  Alert,
   Button,
   Description,
   FieldError,
@@ -35,6 +34,7 @@ import {
 } from "@bumerang/backend/convex/lib/pricing";
 import { getRentalOverdueInfo } from "@bumerang/backend/convex/lib/rentalMeta";
 import { STATUS_REASON_MAX } from "@bumerang/backend/convex/lib/validation";
+import { FocusedAlert } from "@/components/focused-alert";
 import { CancellationPreviewAlert } from "@/components/equipment/cancellation-preview-alert";
 import { useBelgradeNowMinuteMs } from "@/lib/clock";
 import { isOfflineError, useGuardedMutation } from "@/lib/connection-gate";
@@ -61,29 +61,6 @@ const STATUS_OPTIONS = [
     description: "Oprema nije na fakultetu i više se ne izdaje.",
   },
 ] as const satisfies ReadonlyArray<{ value: EquipmentStatus; description: string }>;
-
-/** A message that takes focus when it appears, so keyboard and screen reader users land on it. */
-function FocusedAlert({ message }: { message: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, [message]);
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      role="alert"
-      className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      <Alert status="danger">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>{message}</Alert.Title>
-        </Alert.Content>
-      </Alert>
-    </div>
-  );
-}
 
 export function RentalCloseDialog({
   rentalId,

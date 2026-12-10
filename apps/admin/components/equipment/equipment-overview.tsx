@@ -242,6 +242,7 @@ function getRowId(item: { _id: string }): string {
 }
 
 function CountersStrip({ todayStartMs }: { todayStartMs: number }) {
+  // inspect-ignore query-without-error-branch: Convex useQuery throws to the local QueryErrorBoundary wrapping CountersStrip in EquipmentOverview.
   const counters = useQuery(api.dashboard.counters, { todayStartMs });
 
   const items = [

@@ -6,6 +6,7 @@ import {
   formatCancelledToast,
   formatHolderStatusLabel,
   formatInspectionDialogSubtitle,
+  getStatusChangeDialogControlState,
   willCancelReservations,
 } from "./equipment-lifecycle";
 import { inspectionSchema, statusChangeSchema } from "./validation/equipment-lifecycle";
@@ -111,5 +112,79 @@ test("inspectionSchema requires 5-200 note for withdraw outcomes and allows empt
   assert.equal(
     inspectionSchema.safeParse({ outcome: "excluded", note: "Nije na mestu" }).success,
     true,
+  );
+});
+
+test("getStatusChangeDialogControlState disables radios while preview loads and locks on live status match", () => {
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: undefined,
+      chosenStatus: null,
+      isPending: false,
+      submitSucceeded: false,
+    }),
+    { lockMessage: null, isRadioGroupDisabled: true, isSubmitDisabled: true },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: null,
+      chosenStatus: null,
+      isPending: false,
+      submitSucceeded: false,
+    }),
+    {
+      lockMessage: "Oprema nije pronađena.",
+      isRadioGroupDisabled: true,
+      isSubmitDisabled: true,
+    },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: { equipment: { status: "maintenance" } },
+      chosenStatus: "maintenance",
+      isPending: false,
+      submitSucceeded: false,
+    }),
+    {
+      lockMessage: "Status opreme je u međuvremenu promenjen.",
+      isRadioGroupDisabled: false,
+      isSubmitDisabled: true,
+    },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: { equipment: { status: "maintenance" } },
+      chosenStatus: "maintenance",
+      isPending: true,
+      submitSucceeded: false,
+    }),
+    { lockMessage: null, isRadioGroupDisabled: true, isSubmitDisabled: true },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: { equipment: { status: "maintenance" } },
+      chosenStatus: "maintenance",
+      isPending: false,
+      submitSucceeded: true,
+    }),
+    { lockMessage: null, isRadioGroupDisabled: false, isSubmitDisabled: true },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: { equipment: { status: "available" } },
+      chosenStatus: null,
+      isPending: false,
+      submitSucceeded: false,
+    }),
+    { lockMessage: null, isRadioGroupDisabled: false, isSubmitDisabled: true },
+  );
+  assert.deepEqual(
+    getStatusChangeDialogControlState({
+      preview: { equipment: { status: "available" } },
+      chosenStatus: "maintenance",
+      isPending: false,
+      submitSucceeded: false,
+    }),
+    { lockMessage: null, isRadioGroupDisabled: false, isSubmitDisabled: false },
   );
 });

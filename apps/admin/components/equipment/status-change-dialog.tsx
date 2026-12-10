@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "convex/react";
@@ -30,10 +30,12 @@ import {
   extractAppError,
 } from "@bumerang/backend/convex/lib/errors";
 import { STATUS_REASON_MAX } from "@bumerang/backend/convex/lib/validation";
+import { FocusedAlert } from "@/components/focused-alert";
 import { CancellationPreviewAlert } from "@/components/equipment/cancellation-preview-alert";
 import { isOfflineError, useGuardedMutation } from "@/lib/connection-gate";
 import {
   formatCancelledToast,
+  getStatusChangeDialogControlState,
   willCancelReservations,
 } from "@/lib/equipment-lifecycle";
 import {
@@ -57,29 +59,6 @@ const STATUS_OPTIONS = [
     description: "Trajno isključena iz upotrebe.",
   },
 ] as const satisfies ReadonlyArray<{ value: EquipmentStatus; description: string }>;
-
-/** Focusable alert banner so keyboard and screen reader users land on status locks and errors. */
-function FocusedAlert({ message }: { message: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, [message]);
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      role="alert"
-      className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus"
-    >
-      <Alert status="danger">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>{message}</Alert.Title>
-        </Alert.Content>
-      </Alert>
-    </div>
-  );
-}
 
 export function StatusChangeDialog({
   equipmentId,
@@ -164,19 +143,13 @@ export function StatusChangeDialog({
     }
   }
 
-  const lockMessage = (() => {
-    if (preview === null) return "Oprema nije pronađena.";
-    if (preview === undefined || isPending || submitSucceeded) {
-      return null;
-    }
-    if (chosenStatus !== null && preview.equipment.status === chosenStatus) {
-      return "Status opreme je u međuvremenu promenjen.";
-    }
-    return null;
-  })();
-  const isLocked = lockMessage !== null;
-  const isSubmitDisabled =
-    preview === undefined || isLocked || chosenStatus === null || isPending;
+  const { lockMessage, isRadioGroupDisabled, isSubmitDisabled } =
+    getStatusChangeDialogControlState({
+      preview,
+      chosenStatus,
+      isPending,
+      submitSucceeded,
+    });
 
   const cancelling =
     preview != null && willCancelReservations(preview.equipment.status, chosenStatus);
@@ -217,6 +190,7 @@ export function StatusChangeDialog({
                     value={field.value}
                     onChange={(value) => field.onChange(value as EquipmentStatus)}
                     onBlur={field.onBlur}
+                    isDisabled={isRadioGroupDisabled}
                     isRequired
                     isInvalid={fieldState.invalid}
                     validationBehavior="aria"
