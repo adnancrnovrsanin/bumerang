@@ -92,12 +92,21 @@ export function formatEndangeredReservations(count: number): string | null {
   return `Ugrožava ${count} rezervacija`;
 }
 
+export type CancelReason = "user" | "equipment_withdrawn" | "not_returned";
+
+export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
+  user: "otkazano na tvoj zahtev",
+  equipment_withdrawn: "oprema povučena iz upotrebe",
+  not_returned: "oprema nije vraćena na vreme",
+};
+
 export type HistorySummaryInput = {
   state: "completed" | "closed" | "cancelled" | "expired";
   reservedStart: number;
   reservedEnd: number;
   actualStart?: number;
   actualEnd?: number;
+  cancelReason?: CancelReason;
 };
 
 /** One-line history summary: day and duration for returned rentals, day and reserved range otherwise. */
@@ -109,8 +118,12 @@ export function formatHistorySummary(item: HistorySummaryInput): string {
     )}`;
     return item.state === "closed" ? `${base} · zatvorio administrator` : base;
   }
-  return `${formatBelgradeShortDay(item.reservedStart)} · ${formatBelgradeTimeRange(
+  const range = `${formatBelgradeShortDay(item.reservedStart)} · ${formatBelgradeTimeRange(
     item.reservedStart,
     item.reservedEnd,
   )}`;
+  if (item.state === "cancelled" && item.cancelReason !== undefined) {
+    return `${range} · ${CANCEL_REASON_LABELS[item.cancelReason]}`;
+  }
+  return range;
 }

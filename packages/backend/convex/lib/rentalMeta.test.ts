@@ -107,3 +107,31 @@ describe("formatHistorySummary", () => {
     expect(formatHistorySummary({ state: "expired", reservedStart: d(27, 11, 9), reservedEnd: d(27, 11, 10) })).toBe("Pet, 27. 11. · 09:00–10:00");
   });
 });
+
+test("formatHistorySummary appends Serbian cancel reason when provided", () => {
+  const d = (day: number, month: number, h: number, m = 0) => slotToMs({ year: 2026, month, day }, h, m);
+  expect(
+    formatHistorySummary({
+      state: "cancelled",
+      reservedStart: d(30, 11, 12),
+      reservedEnd: d(30, 11, 14),
+      cancelReason: "user",
+    }),
+  ).toBe("Pon, 30. 11. · 12:00–14:00 · otkazano na tvoj zahtev");
+  expect(
+    formatHistorySummary({
+      state: "cancelled",
+      reservedStart: d(30, 11, 12),
+      reservedEnd: d(30, 11, 14),
+      cancelReason: "equipment_withdrawn",
+    }),
+  ).toBe("Pon, 30. 11. · 12:00–14:00 · oprema povučena iz upotrebe");
+  expect(
+    formatHistorySummary({
+      state: "cancelled",
+      reservedStart: d(30, 11, 12),
+      reservedEnd: d(30, 11, 14),
+      cancelReason: "not_returned",
+    }),
+  ).toBe("Pon, 30. 11. · 12:00–14:00 · oprema nije vraćena na vreme");
+});

@@ -16,6 +16,8 @@ import {
   equipmentPhotoFileError,
   equipmentPriceError,
   equipmentTypeError,
+  formatReportStatusReason,
+  inspectionNoteError,
   inspectionPeriodError,
   parseIntegerInput,
   photoFileError,
@@ -163,5 +165,45 @@ describe("statusReasonError", () => {
     expect(statusReasonError(`  ${"a".repeat(5)}  `)).toBeNull();
     expect(statusReasonError("ž".repeat(200))).toBeNull();
     expect(statusReasonError("a".repeat(201))).toBe("Napomena ima najviše 200 znakova.");
+  });
+});
+
+describe("statusReasonError label, inspectionNoteError, and formatReportStatusReason", () => {
+  test("statusReasonError supports razlog label while preserving napomena default", () => {
+    expect(statusReasonError("   ")).toBe("Unesi napomenu.");
+    expect(statusReasonError("   ", "razlog")).toBe("Unesi razlog.");
+    expect(statusReasonError("  abcd  ", "razlog")).toBe("Razlog ima najmanje 5 znakova.");
+    expect(statusReasonError("č".repeat(201), "razlog")).toBe("Razlog ima najviše 200 znakova.");
+    expect(statusReasonError("  čćđšž  ", "razlog")).toBeNull();
+  });
+
+  test("inspectionNoteError allows empty or short notes only for ok", () => {
+    expect(inspectionNoteError("ok", "")).toBeNull();
+    expect(inspectionNoteError("ok", "   ")).toBeNull();
+    expect(inspectionNoteError("ok", "OK")).toBeNull();
+    expect(inspectionNoteError("ok", "ž".repeat(200))).toBeNull();
+    expect(inspectionNoteError("ok", "ž".repeat(201))).toBe("Napomena ima najviše 200 znakova.");
+    for (const outcome of ["maintenance", "excluded"] as const) {
+      expect(inspectionNoteError(outcome, "   ")).toBe("Unesi napomenu.");
+      expect(inspectionNoteError(outcome, " 1234 ")).toBe("Napomena ima najmanje 5 znakova.");
+      expect(inspectionNoteError(outcome, " 12345 ")).toBeNull();
+      expect(inspectionNoteError(outcome, "š".repeat(200))).toBeNull();
+      expect(inspectionNoteError(outcome, "š".repeat(201))).toBe("Napomena ima najviše 200 znakova.");
+    }
+  });
+
+  test("formatReportStatusReason prefixes and truncates by code points to 200 with ellipsis", () => {
+    expect(formatReportStatusReason("  Ogreban objektiv.  ")).toBe(
+      "Prijava problema: Ogreban objektiv.",
+    );
+    const exactBody = "č".repeat(200 - "Prijava problema: ".length);
+    const exact = formatReportStatusReason(exactBody);
+    expect([...exact].length).toBe(200);
+    expect(exact.endsWith("…")).toBe(false);
+
+    const over = formatReportStatusReason("čćđšž".repeat(50));
+    expect([...over].length).toBe(200);
+    expect(over.startsWith("Prijava problema: ")).toBe(true);
+    expect(over.endsWith("…")).toBe(true);
   });
 });

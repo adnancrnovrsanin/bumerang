@@ -2,7 +2,7 @@
 // message the server would return. Plain TypeScript with no Convex imports:
 // the web admin and mobile apps import this file directly.
 
-import { EQUIPMENT_TYPES } from "./equipmentMeta";
+import { EQUIPMENT_TYPES, type InspectionOutcome } from "./equipmentMeta";
 
 const FACULTY_EMAIL_DOMAINS = ["etf.bg.ac.rs", "student.etf.bg.ac.rs"];
 
@@ -217,18 +217,46 @@ export function buildUserSearchText(fields: {
     .join(" ");
 }
 
-/** Admin status note (close, S7 equipment status-change reason): trimmed and between 5 and 200 code points. */
-export function statusReasonError(text: string): string | null {
+/** Admin status note (close, W9 status-change reason): trimmed and between 5 and 200 code points. */
+export function statusReasonError(
+  text: string,
+  label: "napomena" | "razlog" = "napomena",
+): string | null {
   const trimmed = text.trim();
+  const word = label === "razlog" ? "Razlog" : "Napomena";
   if (trimmed === "") {
-    return "Unesi napomenu.";
+    return label === "razlog" ? "Unesi razlog." : "Unesi napomenu.";
   }
   const length = [...trimmed].length;
   if (length < STATUS_REASON_MIN) {
-    return `Napomena ima najmanje ${STATUS_REASON_MIN} znakova.`;
+    return `${word} ima najmanje ${STATUS_REASON_MIN} znakova.`;
   }
   if (length > STATUS_REASON_MAX) {
-    return `Napomena ima najviše ${STATUS_REASON_MAX} znakova.`;
+    return `${word} ima najviše ${STATUS_REASON_MAX} znakova.`;
   }
   return null;
+}
+
+/**
+ * W10 inspection note: optional for a clean result, required like a status note
+ * for maintenance and exclusion.
+ */
+export function inspectionNoteError(outcome: InspectionOutcome, note: string): string | null {
+  if (outcome === "ok") {
+    return [...note.trim()].length > STATUS_REASON_MAX
+      ? `Napomena ima najviše ${STATUS_REASON_MAX} znakova.`
+      : null;
+  }
+  return statusReasonError(note, "napomena");
+}
+
+export const REPORT_STATUS_REASON_PREFIX = "Prijava problema: ";
+
+/** W14 auto-generated status-change reason, truncated by code points to the 200 limit. */
+export function formatReportStatusReason(description: string): string {
+  const full = REPORT_STATUS_REASON_PREFIX + description.trim();
+  if ([...full].length <= STATUS_REASON_MAX) {
+    return full;
+  }
+  return [...full].slice(0, STATUS_REASON_MAX - 1).join("") + "…";
 }

@@ -2,7 +2,7 @@
 // Zero Convex imports so web admin and mobile import this file directly.
 
 import type { RentalState } from "./occupancy";
-import { calendarDaysBetween } from "./time";
+import { calendarDaysBetween, formatBelgradeTimeRange } from "./time";
 
 export const EQUIPMENT_TYPES = [
   "camera",
@@ -24,6 +24,8 @@ export type InspectionOutcome = "ok" | "maintenance" | "excluded";
 export type ProblemReportStatus = "new" | "processed";
 
 export type ProblemReportDecision = "no_action" | "maintenance" | "excluded";
+
+export type ProblemReportSource = "reservation" | "active" | "completed" | "closed";
 
 export type InspectionState =
   | { kind: "overdue"; daysOverdue: number }
@@ -61,6 +63,13 @@ export const PROBLEM_REPORT_DECISION_LABELS: Record<ProblemReportDecision, strin
   no_action: "Bez mera",
   maintenance: "Na održavanje",
   excluded: "Isključiti",
+};
+
+export const PROBLEM_REPORT_SOURCE_LABELS: Record<ProblemReportSource, string> = {
+  reservation: "rezervacije, pre preuzimanja",
+  active: "aktivnog iznajmljivanja",
+  completed: "završenog iznajmljivanja",
+  closed: "zatvorenog iznajmljivanja",
 };
 
 export const RENTAL_STATE_LABELS: Record<RentalState, string> = {
@@ -117,4 +126,16 @@ export function formatInspectionBadgeLabel(state: InspectionState): string | nul
     case "notApplicable":
       return null;
   }
+}
+
+/** W14 detail line: "Podneta iz …" source label, with the reserved range when known. */
+export function formatProblemReportSourceDetail(
+  source: ProblemReportSource,
+  reservedStart?: number,
+  reservedEnd?: number,
+): string {
+  if (source === "reservation" && reservedStart !== undefined && reservedEnd !== undefined) {
+    return `rezervacije ${formatBelgradeTimeRange(reservedStart, reservedEnd)}, pre preuzimanja`;
+  }
+  return PROBLEM_REPORT_SOURCE_LABELS[source];
 }

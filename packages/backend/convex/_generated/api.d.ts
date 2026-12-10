@@ -25,6 +25,7 @@ import type * as lib_availability from "../lib/availability.js";
 import type * as lib_convexErrors from "../lib/convexErrors.js";
 import type * as lib_counters from "../lib/counters.js";
 import type * as lib_equipmentDayAvailability from "../lib/equipmentDayAvailability.js";
+import type * as lib_equipmentLifecycle from "../lib/equipmentLifecycle.js";
 import type * as lib_equipmentMeta from "../lib/equipmentMeta.js";
 import type * as lib_equipmentStatus from "../lib/equipmentStatus.js";
 import type * as lib_errors from "../lib/errors.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   "lib/convexErrors": typeof lib_convexErrors;
   "lib/counters": typeof lib_counters;
   "lib/equipmentDayAvailability": typeof lib_equipmentDayAvailability;
+  "lib/equipmentLifecycle": typeof lib_equipmentLifecycle;
   "lib/equipmentMeta": typeof lib_equipmentMeta;
   "lib/equipmentStatus": typeof lib_equipmentStatus;
   "lib/errors": typeof lib_errors;

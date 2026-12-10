@@ -71,6 +71,13 @@ export const problemReportStatusValidator = v.union(
   v.literal("processed"),
 );
 
+export const problemReportSourceValidator = v.union(
+  v.literal("reservation"),
+  v.literal("active"),
+  v.literal("completed"),
+  v.literal("closed"),
+);
+
 export const problemReportDecisionValidator = v.union(
   v.literal("no_action"),
   v.literal("maintenance"),
@@ -254,6 +261,8 @@ export default defineSchema({
     // 10 to 300 characters.
     description: v.string(),
     photoId: v.id("_storage"),
+    // Which rental state the report was filed from (S7).
+    source: v.optional(problemReportSourceValidator),
     status: problemReportStatusValidator,
     decision: v.optional(problemReportDecisionValidator),
     processedBy: v.optional(v.id("users")),
