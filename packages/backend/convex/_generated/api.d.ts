@@ -19,6 +19,7 @@ import type * as dashboard from "../dashboard.js";
 import type * as dev from "../dev.js";
 import type * as equipment from "../equipment.js";
 import type * as files from "../files.js";
+import type * as inspections from "../inspections.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_availability from "../lib/availability.js";
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   dev: typeof dev;
   equipment: typeof equipment;
   files: typeof files;
+  inspections: typeof inspections;
   "lib/accounts": typeof lib_accounts;
   "lib/auth": typeof lib_auth;
   "lib/availability": typeof lib_availability;
