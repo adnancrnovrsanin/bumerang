@@ -5,6 +5,10 @@ import { registerUsername } from "@convex-dev/auth/components/username/test";
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import type { EquipmentType } from "./lib/equipmentMeta";
+import type { RentalState } from "./lib/occupancy";
+import { formatReferenceNumber } from "./lib/reference";
 import { addCalendarDays, belgradeDayStart, computeInspectionDueAt, slotToMs } from "./lib/time";
 import schema from "./schema";
 
@@ -367,5 +371,395 @@ describe("equipment.list, getDetail, and dashboard.counters", () => {
       newReports: 1,
       overdueRentals: 1,
     });
+  });
+});
+
+const LIFECYCLE_MON = { year: 2026, month: 12, day: 7 };
+const LIFECYCLE_TUE = { year: 2026, month: 12, day: 8 };
+const atLifecycle = (h: number, m = 0, d = LIFECYCLE_MON) => slotToMs(d, h, m);
+
+async function expectAppError(promise: Promise<unknown>, data: Record<string, unknown>) {
+  await expect(promise).rejects.toMatchObject({ data });
+}
+
+let lifecycleRentalSeq = 8000;
+
+async function setupLifecycleFixture() {
+  const t = convexTest(schema, modules);
+  registerCore(t);
+  registerPassword(t);
+  registerUsername(t);
+
+  await t.mutation(internal.seed.createAdmin, {
+    username: "admin",
+    password: "admin-lozinka",
+    firstName: "Ana",
+    lastName: "Petrović",
+    email: "admin@etf.bg.ac.rs",
+    phone: "+381601112233",
+  });
+
+  await t.mutation(api.users.register, {
+    firstName: "Marko",
+    lastName: "Petrović",
+    phone: "+381641234567",
+    email: "mp210123d@student.etf.bg.ac.rs",
+    username: "marko_p",
+    password: "lozinka123",
+  });
+
+  await t.mutation(api.users.register, {
+    firstName: "Ivana",
+    lastName: "Ilić",
+    phone: "+381647654321",
+    email: "ii210456d@student.etf.bg.ac.rs",
+    username: "ivana_i",
+    password: "lozinka123",
+  });
+
+  const [adminSignIn, markoSignIn, ivanaSignIn] = await Promise.all([
+    t.mutation(api.auth.signInWithUsernamePassword, {
+      username: "admin",
+      password: "admin-lozinka",
+    }),
+    t.mutation(api.auth.signInWithUsernamePassword, {
+      username: "marko_p",
+      password: "lozinka123",
+    }),
+    t.mutation(api.auth.signInWithUsernamePassword, {
+      username: "ivana_i",
+      password: "lozinka123",
+    }),
+  ]);
+  if (
+    adminSignIn.status !== "complete" ||
+    markoSignIn.status !== "complete" ||
+    ivanaSignIn.status !== "complete"
+  ) {
+    throw new Error("sign-in failed");
+  }
+
+  const asAdmin = t.withIdentity(sessionIdentity(adminSignIn.tokens));
+  const asMarko = t.withIdentity(sessionIdentity(markoSignIn.tokens));
+  const asIvana = t.withIdentity(sessionIdentity(ivanaSignIn.tokens));
+
+  const [adminViewer, markoViewer, ivanaViewer] = await Promise.all([
+    asAdmin.query(api.users.viewer, {}),
+    asMarko.query(api.users.viewer, {}),
+    asIvana.query(api.users.viewer, {}),
+  ]);
+  if (adminViewer === null || markoViewer === null || ivanaViewer === null) {
+    throw new Error("viewer lookup failed");
+  }
+
+  const today = belgradeDayStart(slotToMs(LIFECYCLE_MON, 0));
+  const photoId = await storeBlob(t, "image/jpeg");
+
+  const ids = await t.run(async (ctx) => {
+    const insertEquipment = (
+      name: string,
+      type: EquipmentType,
+      status: "available" | "maintenance" | "excluded",
+      qrCode: string,
+    ) =>
+      ctx.db.insert("equipment", {
+        name,
+        type,
+        description: `${name} opis.`,
+        pricePerHour: 450,
+        status,
+        qrCode,
+        photoId,
+        inspectionPeriodDays: 60,
+        lastInspectionAt: today - 86_400_000,
+        inspectionDueAt: addCalendarDays(today, 59),
+      });
+
+    const sonyId = await insertEquipment(
+      "Sony Alpha A7 IV",
+      "camera",
+      "available",
+      "bumerang:eq:lc0000000001",
+    );
+    const shureId = await insertEquipment(
+      "Shure SM7B",
+      "microphone",
+      "maintenance",
+      "bumerang:eq:lc0000000002",
+    );
+    return { sonyId, shureId };
+  });
+
+  async function insertRental(data: {
+    userId: Id<"users">;
+    equipmentId: Id<"equipment">;
+    state: RentalState;
+    reservedStart: number;
+    reservedEnd: number;
+    pricePerHour: number;
+    actualStart?: number;
+    actualEnd?: number;
+  }) {
+    const number = ++lifecycleRentalSeq;
+    return await t.run(async (ctx) =>
+      ctx.db.insert("rentals", {
+        ...data,
+        number,
+        referenceNumber: formatReferenceNumber(2026, number),
+      }),
+    );
+  }
+
+  async function getEquipment(id: Id<"equipment">) {
+    const row = await t.run(async (ctx) => ctx.db.get("equipment", id));
+    if (row === null) {
+      throw new Error(`Missing equipment ${id}`);
+    }
+    return row;
+  }
+
+  async function getRental(id: Id<"rentals">) {
+    const row = await t.run(async (ctx) => ctx.db.get("rentals", id));
+    if (row === null) {
+      throw new Error(`Missing rental ${id}`);
+    }
+    return row;
+  }
+
+  const statusChangesOf = (equipmentId: Id<"equipment">) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("equipmentStatusChanges")
+        .withIndex("by_equipment", (q) => q.eq("equipmentId", equipmentId))
+        .collect(),
+    );
+
+  const inspectionsOf = (equipmentId: Id<"equipment">) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("inspections")
+        .withIndex("by_equipment", (q) => q.eq("equipmentId", equipmentId))
+        .collect(),
+    );
+
+  const notificationsOf = (userId: Id<"users">) =>
+    t.run((ctx) =>
+      ctx.db
+        .query("notifications")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .collect(),
+    );
+
+  return {
+    t,
+    asAdmin,
+    asMarko,
+    asIvana,
+    adminId: adminViewer.id,
+    markoId: markoViewer.id,
+    ivanaId: ivanaViewer.id,
+    ...ids,
+    insertRental,
+    getEquipment,
+    getRental,
+    statusChangesOf,
+    inspectionsOf,
+    notificationsOf,
+  };
+}
+
+describe("W9 equipment.getStatusChangePreview and equipment.changeStatus", () => {
+  test("getStatusChangePreview counts reservations, sorts first 5, reports active holder, handles null and auth", async () => {
+    const { asAdmin, asMarko, sonyId, ivanaId, markoId, insertRental } =
+      await setupLifecycleFixture();
+
+    await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: atLifecycle(8),
+      reservedEnd: atLifecycle(12),
+      actualStart: atLifecycle(8),
+      pricePerHour: 450,
+    });
+    for (const hour of [18, 16, 14, 12, 10, 8]) {
+      await insertRental({
+        userId: markoId,
+        equipmentId: sonyId,
+        state: "reserved",
+        reservedStart: atLifecycle(hour, 0, LIFECYCLE_TUE),
+        reservedEnd: atLifecycle(hour + 1, 0, LIFECYCLE_TUE),
+        pricePerHour: 450,
+      });
+    }
+
+    const preview = await asAdmin.query(api.equipment.getStatusChangePreview, {
+      equipmentId: sonyId,
+    });
+    expect(preview).toMatchObject({
+      equipment: { _id: sonyId, name: "Sony Alpha A7 IV", status: "available" },
+      activeRental: { userName: "Ivana Ilić", reservedEnd: atLifecycle(12) },
+      reservedToCancel: { total: 6 },
+    });
+    expect(preview?.reservedToCancel.items.map((i) => i.reservedStart)).toEqual(
+      [8, 10, 12, 14, 16].map((h) => atLifecycle(h, 0, LIFECYCLE_TUE)),
+    );
+    expect(preview?.reservedToCancel.items[0].userName).toBe("Marko Petrović");
+    expect(
+      await asAdmin.query(api.equipment.getStatusChangePreview, { equipmentId: "bad" }),
+    ).toBeNull();
+    await expectAppError(
+      asMarko.query(api.equipment.getStatusChangePreview, { equipmentId: sonyId }),
+      { code: "FORBIDDEN" },
+    );
+  });
+
+  test("changeStatus withdraws Dostupna (cancels all Rezervisano incl. started term, notifies, keeps active rental untouched)", async () => {
+    const { asAdmin, sonyId, ivanaId, markoId, insertRental, getEquipment, getRental, statusChangesOf, notificationsOf, adminId } =
+      await setupLifecycleFixture();
+
+    const activeId = await insertRental({
+      userId: ivanaId,
+      equipmentId: sonyId,
+      state: "active",
+      reservedStart: atLifecycle(8),
+      reservedEnd: atLifecycle(12),
+      actualStart: atLifecycle(8),
+      pricePerHour: 450,
+    });
+    const startedId = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: atLifecycle(7),
+      reservedEnd: atLifecycle(9),
+      pricePerHour: 450,
+    });
+    const futureId = await insertRental({
+      userId: markoId,
+      equipmentId: sonyId,
+      state: "reserved",
+      reservedStart: atLifecycle(10, 0, LIFECYCLE_TUE),
+      reservedEnd: atLifecycle(11, 0, LIFECYCLE_TUE),
+      pricePerHour: 450,
+    });
+
+    const res = await asAdmin.mutation(api.equipment.changeStatus, {
+      equipmentId: sonyId,
+      toStatus: "maintenance",
+      reason: "  Kvar na stabilizatoru objektiva  ",
+    });
+    expect(res).toEqual({ cancelledCount: 2 });
+
+    expect((await getEquipment(sonyId)).status).toBe("maintenance");
+    expect((await getRental(activeId)).state).toBe("active");
+    for (const id of [startedId, futureId]) {
+      expect(await getRental(id)).toMatchObject({
+        state: "cancelled",
+        cancelReason: "equipment_withdrawn",
+      });
+    }
+
+    const history = await statusChangesOf(sonyId);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      fromStatus: "available",
+      toStatus: "maintenance",
+      reason: "Kvar na stabilizatoru objektiva",
+      adminId,
+    });
+
+    for (const userId of [markoId, ivanaId]) {
+      const cancelled = (await notificationsOf(userId)).filter(
+        (n) => n.type === "reservation_cancelled",
+      );
+      // Ivana holds an active rental, so only Marko has reserved rows to cancel.
+      expect(cancelled).toHaveLength(userId === markoId ? 2 : 0);
+    }
+  });
+
+  test("changeStatus returning to Dostupna writes ok inspection and updates inspection dates", async () => {
+    const { asAdmin, shureId, getEquipment, inspectionsOf, statusChangesOf, adminId } =
+      await setupLifecycleFixture();
+
+    const reason = "Zamenjen XLR kabl i testiran zvuk.";
+    const before = Date.now();
+    const res = await asAdmin.mutation(api.equipment.changeStatus, {
+      equipmentId: shureId,
+      toStatus: "available",
+      reason,
+    });
+    const after = Date.now();
+    expect(res).toEqual({ cancelledCount: 0 });
+
+    const equipment = await getEquipment(shureId);
+    expect(equipment.status).toBe("available");
+    expect(equipment.lastInspectionAt).toBeGreaterThanOrEqual(before);
+    expect(equipment.lastInspectionAt).toBeLessThanOrEqual(after);
+    expect(equipment.inspectionDueAt).toBe(
+      computeInspectionDueAt(equipment.lastInspectionAt, equipment.inspectionPeriodDays),
+    );
+
+    const inspections = await inspectionsOf(shureId);
+    expect(inspections).toHaveLength(1);
+    expect(inspections[0]).toMatchObject({ outcome: "ok", note: reason, adminId });
+
+    const history = await statusChangesOf(shureId);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      fromStatus: "maintenance",
+      toStatus: "available",
+      reason,
+      adminId,
+      inspectionId: inspections[0]._id,
+    });
+  });
+
+  test("changeStatus maintenance <-> excluded writes history with 0 cancellations, and rejects invalid inputs", async () => {
+    const { asAdmin, asMarko, shureId, statusChangesOf } = await setupLifecycleFixture();
+
+    const res = await asAdmin.mutation(api.equipment.changeStatus, {
+      equipmentId: shureId,
+      toStatus: "excluded",
+      reason: "Trajno oštećena kapsula mikrofona.",
+    });
+    expect(res).toEqual({ cancelledCount: 0 });
+
+    const history = await statusChangesOf(shureId);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ fromStatus: "maintenance", toStatus: "excluded" });
+
+    await expectAppError(
+      asAdmin.mutation(api.equipment.changeStatus, {
+        equipmentId: shureId,
+        toStatus: "excluded",
+        reason: "Isti status",
+      }),
+      { code: "CONFLICT", reason: "same_status" },
+    );
+    await expectAppError(
+      asAdmin.mutation(api.equipment.changeStatus, {
+        equipmentId: shureId,
+        toStatus: "available",
+        reason: "krat",
+      }),
+      { code: "CONFLICT", reason: "invalid_reason", field: "reason" },
+    );
+    await expectAppError(
+      asAdmin.mutation(api.equipment.changeStatus, {
+        equipmentId: "nope",
+        toStatus: "available",
+        reason: "Validan razlog",
+      }),
+      { code: "NOT_FOUND", message: "Oprema nije pronađena." },
+    );
+    await expectAppError(
+      asMarko.mutation(api.equipment.changeStatus, {
+        equipmentId: shureId,
+        toStatus: "available",
+        reason: "Validan razlog",
+      }),
+      { code: "FORBIDDEN" },
+    );
   });
 });

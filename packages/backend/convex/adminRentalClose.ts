@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
-import { changeEquipmentStatus } from "./lib/equipmentStatus";
+import { changeEquipmentStatus, loadCancellationPreview } from "./lib/equipmentStatus";
 import { finalizeRental } from "./lib/finalizeRental";
 import { closeDecision } from "./lib/rentalLifecycle";
 import {
@@ -11,8 +11,6 @@ import {
   rentalStateValidator,
 } from "./schema";
 
-const RESERVED_LIMIT = 300;
-const PREVIEW_ITEMS = 5;
 const NOT_FOUND_MESSAGE = "Iznajmljivanje nije pronađeno.";
 
 /** W15 preview: what closing an overdue rental would cancel on the unit. */
@@ -57,20 +55,10 @@ export const getClosePreview = query({
     const equipment = await ctx.db.get("equipment", rental.equipmentId);
     if (equipment === null) return null;
 
-    const [owner, reserved] = await Promise.all([
+    const [owner, reservedToCancel] = await Promise.all([
       ctx.db.get("users", rental.userId),
-      ctx.db
-        .query("rentals")
-        .withIndex("by_equipment_and_state", (q) =>
-          q.eq("equipmentId", equipment._id).eq("state", "reserved"),
-        )
-        .take(RESERVED_LIMIT),
+      loadCancellationPreview(ctx, equipment._id),
     ]);
-
-    const first = [...reserved]
-      .sort((a, b) => a.reservedStart - b.reservedStart)
-      .slice(0, PREVIEW_ITEMS);
-    const users = await Promise.all(first.map((row) => ctx.db.get("users", row.userId)));
 
     return {
       rental: {
@@ -86,18 +74,7 @@ export const getClosePreview = query({
         firstName: owner?.firstName ?? "Nepoznat",
         lastName: owner?.lastName ?? "korisnik",
       },
-      reservedToCancel: {
-        total: reserved.length,
-        items: first.map((row, index) => {
-          const user = users[index];
-          return {
-            _id: row._id,
-            userName: user ? `${user.firstName} ${user.lastName}` : "Nepoznat korisnik",
-            reservedStart: row.reservedStart,
-            reservedEnd: row.reservedEnd,
-          };
-        }),
-      },
+      reservedToCancel,
     };
   },
 });

@@ -5,6 +5,12 @@ import { type MutationCtx, type QueryCtx, mutation, query } from "./_generated/s
 import { requireAdmin } from "./lib/auth";
 import { appError } from "./lib/convexErrors";
 import { type EquipmentType, getInspectionState } from "./lib/equipmentMeta";
+import { statusChangeDecision } from "./lib/equipmentLifecycle";
+import {
+  changeEquipmentStatus,
+  loadCancellationPreview,
+  reservedToCancelValidator,
+} from "./lib/equipmentStatus";
 import { computeInspectionDueAt } from "./lib/time";
 import { deleteStorageIfExists, validatePhotoStorage } from "./lib/uploads";
 import {
@@ -463,6 +469,104 @@ export const getDetail = query({
         photoUrl: reportPhotoUrls[index] ?? null,
       })),
     };
+  },
+});
+
+/** W9 preview: current status, active holder, and the reservations a change would cancel. */
+export const getStatusChangePreview = query({
+  args: { equipmentId: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      equipment: v.object({
+        _id: v.id("equipment"),
+        name: v.string(),
+        status: equipmentStatusValidator,
+      }),
+      activeRental: v.union(
+        v.null(),
+        v.object({
+          _id: v.id("rentals"),
+          userName: v.string(),
+          reservedEnd: v.number(),
+        }),
+      ),
+      reservedToCancel: reservedToCancelValidator,
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+
+    const id = ctx.db.normalizeId("equipment", args.equipmentId);
+    const equipment = id === null ? null : await ctx.db.get("equipment", id);
+    if (equipment === null) return null;
+
+    const [activeRental, reservedToCancel] = await Promise.all([
+      ctx.db
+        .query("rentals")
+        .withIndex("by_equipment_and_state", (q) =>
+          q.eq("equipmentId", equipment._id).eq("state", "active"),
+        )
+        .first(),
+      loadCancellationPreview(ctx, equipment._id),
+    ]);
+
+    const holder = activeRental === null ? null : await ctx.db.get("users", activeRental.userId);
+
+    return {
+      equipment: { _id: equipment._id, name: equipment.name, status: equipment.status },
+      activeRental:
+        activeRental !== null
+          ? {
+              _id: activeRental._id,
+              userName:
+                holder !== null ? `${holder.firstName} ${holder.lastName}` : "Nepoznat korisnik",
+              reservedEnd: activeRental.reservedEnd,
+            }
+          : null,
+      reservedToCancel,
+    };
+  },
+});
+
+/** W9: changes a unit's status with a reason, cancelling reserved rows on withdrawal. */
+export const changeStatus = mutation({
+  args: {
+    equipmentId: v.string(),
+    toStatus: equipmentStatusValidator,
+    reason: v.string(),
+  },
+  returns: v.object({ cancelledCount: v.number() }),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const now = Date.now();
+
+    const id = ctx.db.normalizeId("equipment", args.equipmentId);
+    const equipment = id === null ? null : await ctx.db.get("equipment", id);
+    if (equipment === null) {
+      throw appError("NOT_FOUND", "Oprema nije pronađena.");
+    }
+
+    const decision = statusChangeDecision({
+      currentStatus: equipment.status,
+      toStatus: args.toStatus,
+      reason: args.reason,
+    });
+    if (!decision.ok) {
+      throw appError("CONFLICT", decision.message, {
+        reason: decision.reason,
+        ...(decision.field !== undefined ? { field: decision.field } : {}),
+      });
+    }
+
+    const { cancelledCount } = await changeEquipmentStatus(ctx, {
+      equipment,
+      toStatus: args.toStatus,
+      reason: decision.reason,
+      adminId: admin._id,
+      now,
+    });
+    return { cancelledCount };
   },
 });
 
