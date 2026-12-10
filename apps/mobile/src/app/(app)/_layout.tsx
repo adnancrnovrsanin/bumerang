@@ -40,6 +40,9 @@ export default function AppLayout() {
           name="rezervacije/[id]/preuzimanje"
           options={{ presentation: 'fullScreenModal', headerShown: false }}
         />
+        <Stack.Screen name="rezervacije/[id]/prijava" options={{ title: 'Prijava problema' }} />
+        <Stack.Screen name="istorija/[id]" options={{ title: 'Detalj iznajmljivanja' }} />
+        <Stack.Screen name="istorija/[id]/prijava" options={{ title: 'Prijava problema' }} />
         <Stack.Screen name="aktivno/[id]" options={{ title: 'Aktivno iznajmljivanje' }} />
         <Stack.Screen name="aktivno/[id]/vracanje" options={{ title: 'Vraćanje' }} />
         <Stack.Screen

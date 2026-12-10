@@ -2,12 +2,21 @@ import { api } from '@bumerang/backend/convex/_generated/api';
 import {
   formatHistorySummary,
   PAYMENT_STATUS_LABELS,
+  type CancelReason,
   type PaymentStatus,
 } from '@bumerang/backend/convex/lib/rentalMeta';
 import { useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { Card, Chip, SkeletonGroup, Typography, useThemeColor } from 'heroui-native';
+import {
+  Card,
+  Chip,
+  PressableFeedback,
+  SkeletonGroup,
+  Typography,
+  useThemeColor,
+} from 'heroui-native';
 import { EmptyState } from 'heroui-native-pro';
 import type { JSX } from 'react';
 import { FlatList, View } from 'react-native';
@@ -20,6 +29,7 @@ import { DinarAmount, ReservationStatusChip } from '@/components/kinds/reservati
 type HistoryItem = FunctionReturnType<typeof api.reservations.listHistory>[number] & {
   amount?: number;
   paymentStatus?: PaymentStatus;
+  cancelReason?: CancelReason;
 };
 
 const SKELETON_CARDS = [0, 1, 2] as const;
@@ -50,38 +60,65 @@ function HistoryCard({ item }: { item: HistoryItem }): JSX.Element {
   const summary = formatHistorySummary(item);
   const isSettled = item.state === 'completed' || item.state === 'closed';
 
+  const rowContent = (
+    <View className="flex-row items-start gap-3">
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Typography type="body" weight="semibold" numberOfLines={2}>
+          {item.equipmentName}
+        </Typography>
+        <Typography type="body-sm" color="muted" className="tabular-nums">
+          {summary}
+        </Typography>
+      </View>
+      <View className="items-end gap-1.5">
+        {isSettled ? (
+          <>
+            {item.amount !== undefined ? <DinarAmount amount={item.amount} /> : null}
+            {item.paymentStatus !== undefined ? (
+              <Chip
+                size="sm"
+                variant="soft"
+                color={item.paymentStatus === 'paid' ? 'success' : 'warning'}
+                animation="disable-all">
+                <Chip.Label>{PAYMENT_STATUS_LABELS[item.paymentStatus]}</Chip.Label>
+              </Chip>
+            ) : null}
+          </>
+        ) : (
+          <ReservationStatusChip state={item.state} />
+        )}
+      </View>
+    </View>
+  );
+
+  if (isSettled) {
+    const accessibilityLabel = `${item.equipmentName}, ${summary}`;
+    return (
+      <Card>
+        <Card.Body>
+          <PressableFeedback
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityHint="Otvara detalj iznajmljivanja"
+            onPress={() =>
+              router.push({ pathname: '/istorija/[id]', params: { id: item.rentalId } })
+            }
+            className="rounded-xl">
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants">
+              {rowContent}
+            </View>
+          </PressableFeedback>
+        </Card.Body>
+      </Card>
+    );
+  }
+
   return (
     <Card>
-      <Card.Body>
-        <View className="flex-row items-start gap-3">
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Typography type="body" weight="semibold" numberOfLines={2}>
-              {item.equipmentName}
-            </Typography>
-            <Typography type="body-sm" color="muted" className="tabular-nums">
-              {summary}
-            </Typography>
-          </View>
-          <View className="items-end gap-1.5">
-            {isSettled ? (
-              <>
-                {item.amount !== undefined ? <DinarAmount amount={item.amount} /> : null}
-                {item.paymentStatus !== undefined ? (
-                  <Chip
-                    size="sm"
-                    variant="soft"
-                    color={item.paymentStatus === 'paid' ? 'success' : 'warning'}
-                    animation="disable-all">
-                    <Chip.Label>{PAYMENT_STATUS_LABELS[item.paymentStatus]}</Chip.Label>
-                  </Chip>
-                ) : null}
-              </>
-            ) : (
-              <ReservationStatusChip state={item.state} />
-            )}
-          </View>
-        </View>
-      </Card.Body>
+      <Card.Body>{rowContent}</Card.Body>
     </Card>
   );
 }

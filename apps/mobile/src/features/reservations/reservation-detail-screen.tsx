@@ -313,6 +313,24 @@ export function ReservationDetailScreen({ rentalId }: { rentalId: string }): JSX
           Plaća se stvarno vreme korišćenja, posle vraćanja. Cena po satu je zaključana u trenutku
           rezervacije.
         </Typography>
+
+        {reservation.isPickupWindowOpen ? (
+          <View className="gap-2">
+            <Typography type="body-sm" color="muted">
+              Prijava pre preuzimanja te štiti od tuđe štete.
+            </Typography>
+            <Button
+              variant="outline"
+              onPress={() =>
+                router.push({
+                  pathname: '/rezervacije/[id]/prijava',
+                  params: { id: reservation.rentalId },
+                })
+              }>
+              <Button.Label>Prijavi problem</Button.Label>
+            </Button>
+          </View>
+        ) : null}
       </ScrollView>
 
       <View

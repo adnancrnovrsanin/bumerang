@@ -42,11 +42,21 @@ type WebAriaInputProps = {
 };
 
 /**
- * M14 problem report screen filed from an active rental (`/aktivno/[id]/prijava`).
- * Collects a validated problem description (10–300 chars) and one photo, uploads it,
- * and submits `rentals.reportProblem` without changing equipment status.
+ * M14/M16 problem report screen filed from an active rental, open reservation pickup window,
+ * or finished rental in history. Collects a validated problem description (10–300 chars) and
+ * one photo, uploads it, and submits `rentals.reportProblem` without changing equipment status.
  */
-export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Element {
+export function ProblemReportScreen({
+  rentalId,
+  cameraOnly = false,
+  contextNotice,
+  fallbackHref = '/aktivno',
+}: {
+  rentalId: string;
+  cameraOnly?: boolean;
+  contextNotice?: string;
+  fallbackHref?: '/aktivno' | '/rezervacije';
+}): JSX.Element {
   const reportProblem = useGuardedMutation(api.rentals.reportProblem);
   const uploadPhotos = usePhotoUpload();
   const { takePhoto, pickFromLibrary } = usePhotoCapture();
@@ -190,7 +200,7 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
           if (router.canGoBack()) {
             router.back();
           } else {
-            router.replace('/aktivno');
+            router.replace(fallbackHref);
           }
         } catch (error) {
           if (!isMountedRef.current) {
@@ -236,6 +246,14 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
 
   return (
     <FormScreen>
+      {contextNotice ? (
+        <Alert status="default">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{contextNotice}</Alert.Title>
+          </Alert.Content>
+        </Alert>
+      ) : null}
       <Controller
         control={control}
         name="description"
@@ -312,23 +330,25 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
                   }>
                   <Button.Label>Snimi kamerom</Button.Label>
                 </Button>
-                <Button
-                  variant="outline"
-                  isDisabled={isBusy || isPickingPhoto}
-                  aria-labelledby={photoLabelId}
-                  aria-describedby={photoDescribedBy}
-                  onPress={() =>
-                    void handlePhotoAction(
-                      pickFromLibrary,
-                      'Izbor fotografije nije uspeo.',
-                      (photo) => {
-                        field.onChange(photo);
-                        field.onBlur();
-                      },
-                    )
-                  }>
-                  <Button.Label>Izaberi iz galerije</Button.Label>
-                </Button>
+                {!cameraOnly ? (
+                  <Button
+                    variant="outline"
+                    isDisabled={isBusy || isPickingPhoto}
+                    aria-labelledby={photoLabelId}
+                    aria-describedby={photoDescribedBy}
+                    onPress={() =>
+                      void handlePhotoAction(
+                        pickFromLibrary,
+                        'Izbor fotografije nije uspeo.',
+                        (photo) => {
+                          field.onChange(photo);
+                          field.onBlur();
+                        },
+                      )
+                    }>
+                    <Button.Label>Izaberi iz galerije</Button.Label>
+                  </Button>
+                ) : null}
               </View>
 
               {field.value !== null ? (
@@ -367,7 +387,7 @@ export function ProblemReportScreen({ rentalId }: { rentalId: string }): JSX.Ele
               ) : null}
 
               <Description nativeID={photoHelpId} isInvalid={isPhotoInvalid}>
-                JPG ili PNG, do 5 MB
+                {cameraOnly ? 'Fotografiju snimi kamerom · JPG ili PNG, do 5 MB' : 'JPG ili PNG, do 5 MB'}
               </Description>
 
               <FieldError nativeID={photoErrorId} isInvalid={isPhotoInvalid}>
